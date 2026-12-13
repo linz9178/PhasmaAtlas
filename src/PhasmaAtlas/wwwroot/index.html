@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>探灵手账 · PhasmaAtlas</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- 极轻微的纸质/案面噪点纹理层（纯物理质感，无霓虹渐变） -->
+  <svg class="grain-defs" aria-hidden="true">
+    <filter id="paperGrain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+  </svg>
+  <div class="grain-layer" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- 1. 顶部卷宗标题栏（原生窗口支持拖拽） -->
+    <header class="titlebar" id="titlebar">
+      <div class="titlebar-brand" id="dragRegion">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="5.5" cy="12" r="2.2" />
+            <circle cx="18.5" cy="6" r="2" />
+            <circle cx="18.5" cy="12" r="2" />
+            <circle cx="18.5" cy="18" r="2" />
+            <path d="M7.7 12h4.1c1.8 0 1.8-6 4.7-6M7.7 12h8.8M7.7 12h4.1c1.8 0 1.8 6 4.7 6" />
+          </svg>
+        </span>
+        <span class="brand-title">探灵手账</span>
+        <span class="brand-divider">·</span>
+        <span class="brand-sub">PHASMA ATLAS</span>
+        <span class="brand-stamp">v0.21 · 30 灵体</span>
+      </div>
+
+      <div class="titlebar-controls">
+        <!-- 难度模式选择 -->
+        <div class="seg-group" id="difficultyGroup" title="切换证据上限难度"></div>
+
+        <span class="bar-sep"></span>
+
+        <!-- 主题切换：暗室卷宗 / 泛黄手账 -->
+        <button class="icon-text-btn" id="btnTheme" title="切换暗室卷宗 / 泛黄手账主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <span id="themeLabel">暗室</span>
+        </button>
+
+        <!-- 原生浮窗专属控制（在浏览器预览时自动弱化/隐藏） -->
+        <div class="native-controls" id="nativeControls">
+          <button class="icon-text-btn active" id="btnTopmost" title="窗口置顶在游戏画面上方">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+            <span>置顶</span>
+          </button>
+
+          <button class="icon-text-btn" id="btnCompact" title="切换左上角紧凑浮窗 / 完整大窗口">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="1.5"/><rect x="5.5" y="5.5" width="7" height="7" fill="currentColor" fill-opacity="0.22"/></svg>
+            <span>浮窗</span>
+          </button>
+
+          <button class="icon-text-btn" id="btnHotkey" title="切换全局隐藏/呼出快捷键">
+            <span class="mono" id="hotkeyLabel">F2/Ins</span>
+          </button>
+
+          <label class="opacity-control" title="调节窗口透明度">
+            <span class="opacity-tag">透</span>
+            <input type="range" id="opacitySlider" min="40" max="100" value="96" />
+          </label>
+
+          <span class="bar-sep"></span>
+
+          <div class="win-buttons">
+            <button class="win-btn" id="btnMin" title="最小化">
+              <svg viewBox="0 0 12 12"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.3"/></svg>
+            </button>
+            <button class="win-btn" id="btnMax" title="最大化 / 还原">
+              <svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+            </button>
+            <button class="win-btn win-close" id="btnClose" title="关闭">
+              <svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.3"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. 七项证据印章条（左键确认/排除循环，右键直接排除） -->
+    <section class="evidence-bar" aria-label="证据筛选栏">
+      <div class="evidence-strip" id="evidenceStrip"></div>
+
+      <div class="evidence-meta">
+        <div class="status-readout" id="statusReadout">
+          <span class="status-label">候选灵体</span>
+          <span class="status-count mono" id="possibleCount">30 / 30</span>
+        </div>
+        <button class="reset-btn" id="btnReset" title="重置本局所有证据与排除项（快捷键 R）">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>重开一局</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. 主画布：交互式思维导图 / 推理树状图 -->
+    <main class="workspace">
+      <div class="canvas-stage" id="canvasStage">
+        <!-- 画布顶部悬浮工具条：视图模式 & 树控操作 -->
+        <div class="canvas-toolbar">
+          <div class="seg-group" id="viewModeGroup">
+            <button class="seg-btn active" data-mode="evidence">证据推理树</button>
+            <button class="seg-btn" data-mode="speed">移速分类树</button>
+            <button class="seg-btn" data-mode="sanity">理智线树</button>
+            <button class="seg-btn" data-mode="catalog">全图鉴树</button>
+          </div>
+
+          <div class="canvas-tools-right">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="text" id="searchInput" placeholder="搜鬼名 / 特征（如 踩盐、白气）" autocomplete="off" />
+              <button class="search-clear" id="btnSearchClear" title="清空搜索">×</button>
+            </div>
+
+            <button class="tool-chip" id="btnHideExcluded" title="隐藏已排除的鬼魂分支，保持画面清爽">
+              <span>仅看候选</span>
+            </button>
+            <button class="tool-chip" id="btnExpandToggle" title="展开或折叠当前所有分支">
+              <span id="expandLabel">展开全树</span>
+            </button>
+
+            <div class="zoom-cluster">
+              <button class="zoom-btn" id="btnZoomOut" title="缩小">−</button>
+              <span class="zoom-readout mono" id="zoomReadout">100%</span>
+              <button class="zoom-btn" id="btnZoomIn" title="放大">+</button>
+              <button class="zoom-btn fit-btn" id="btnFit" title="居中适配全树（快捷键 F）">适配</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 推荐下一步提示条（极克制，仅在需要时浮现） -->
+        <div class="recommend-banner" id="recommendBanner" hidden></div>
+
+        <!-- 可拖拽、缩放的思维导图视口 -->
+        <div class="tree-viewport" id="treeViewport">
+          <div class="tree-world" id="treeWorld">
+            <svg class="tree-links" id="treeLinks"></svg>
+            <div class="tree-nodes" id="treeNodes"></div>
+          </div>
+        </div>
+
+        <!-- 侧边完整档案抽屉（点击任意鬼魂卡片右上角“详细卷宗”展开，不占主视野） -->
+        <aside class="dossier-drawer" id="dossierDrawer" aria-hidden="true">
+          <div class="dossier-head">
+            <div>
+              <div class="dossier-kicker" id="dossierEn">ENTITY FILE</div>
+              <h2 class="dossier-title" id="dossierTitle">鬼魂档案</h2>
+            </div>
+            <button class="dossier-close" id="btnCloseDossier" title="收起侧栏">×</button>
+          </div>
+          <div class="dossier-body" id="dossierBody"></div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- 4. 底部外勤仪表条：圣木计时器 & 脚步声BPM测速 -->
+    <footer class="utility-dock">
+      <!-- 圣木计时器 -->
+      <div class="instrument smudge-instrument">
+        <div class="inst-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V12"/><path d="M12 12C12 7 15 4 19 3c-1 4-3 7-7 9Z"/><path d="M12 14C12 9 9 6 5 5c1 4 3 7 7 9Z"/></svg>
+          <span>圣木计时</span>
+        </div>
+        <button class="inst-btn primary" id="btnSmudgeToggle">开始</button>
+        <button class="inst-btn" id="btnSmudgeReset">清零</button>
+        <span class="smudge-clock mono" id="smudgeClock">00:00.0</span>
+        <div class="smudge-track" id="smudgeTrack" title="60s 恶魔 / 90s 常规 / 180s 魂灵">
+          <div class="smudge-fill" id="smudgeFill"></div>
+          <span class="smudge-tick tick-left" style="left: 33.33%"><b>60s</b> 恶魔</span>
+          <span class="smudge-tick tick-right" style="left: 50%"><b>90s</b> 常规</span>
+          <span class="smudge-tick tick-end" style="left: 100%"><b>180s</b> 魂灵</span>
+        </div>
+      </div>
+
+      <span class="dock-sep"></span>
+
+      <!-- 脚步声节拍测速 -->
+      <div class="instrument bpm-instrument">
+        <div class="inst-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6-1.87 0-2.5 1.8-2.5 3.5 0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/></svg>
+          <span>脚步测速</span>
+        </div>
+        <button class="inst-btn primary" id="btnBpmTap" title="听脚步声按节奏连续点击（或按空格键）">点拍测速</button>
+        <button class="inst-btn" id="btnBpmClear">清空</button>
+        <div class="bpm-readout mono" id="bpmReadout">-- m/s</div>
+        <button class="inst-btn" id="btnBpmHighlight" disabled title="在树状图中高亮符合当前测速的鬼魂">按速高亮</button>
+      </div>
+
+      <div class="dock-hint">左键确认 · 右键排除 · 拖拽缩放</div>
+    </footer>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+*.cache
+.vs/
+
+# Packaged release / local scratch
+dist/
+publish/
+*.log
+*.tmp
+
+# WebView2 local cache if any
+*.WebView2/
