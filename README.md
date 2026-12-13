@@ -1,3 +1,5 @@
+**[⬇️ 直接下载最新版 PhasmaAtlas.exe（Windows 单文件，双击即用）](https://github.com/linz9178/PhasmaAtlas/releases/latest/download/PhasmaAtlas.exe)**
+
 # 探灵手账 · PhasmaAtlas
 
 《恐鬼症》（Phasmophobia）**零入侵、零封号风险**的桌面悬浮手账与**双阶段（证据 → 实战行为）交互式思维导图推理树**（适配 v0.21.0.1 全部 **30 种鬼魂**与全难度玩法）。
