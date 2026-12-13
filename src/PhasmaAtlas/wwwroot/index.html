@@ -85,19 +85,37 @@
       </div>
     </header>
 
-    <!-- 2. 七项证据印章条（左键确认/排除循环，右键直接排除） -->
-    <section class="evidence-bar" aria-label="证据筛选栏">
-      <div class="evidence-strip" id="evidenceStrip"></div>
+    <!-- 2. 七项证据印章条 + 可折叠实战行为排查条 -->
+    <section class="filter-stack" aria-label="证据与行为排查栏">
+      <div class="evidence-bar">
+        <div class="evidence-strip" id="evidenceStrip"></div>
 
-      <div class="evidence-meta">
-        <div class="status-readout" id="statusReadout">
-          <span class="status-label">候选灵体</span>
-          <span class="status-count mono" id="possibleCount">30 / 30</span>
+        <div class="evidence-meta">
+          <button class="tool-chip behavior-toggle-btn" id="btnBehaviorBar" title="展开/收起噩梦、癫狂与 0 证据专用【实战行为排查栏】">
+            <span>行为排查</span>
+            <span class="mini-count mono" id="clueActiveCount" hidden>0</span>
+          </button>
+          <div class="status-readout" id="statusReadout">
+            <span class="status-label">候选</span>
+            <span class="status-count mono" id="possibleCount">30 / 30</span>
+          </div>
+          <button class="reset-btn" id="btnReset" title="重置本局所有证据与行为线索（快捷键 R）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>重开</span>
+          </button>
         </div>
-        <button class="reset-btn" id="btnReset" title="重置本局所有证据与排除项（快捷键 R）">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-          <span>重开一局</span>
-        </button>
+      </div>
+
+      <!-- 实战行为线索条：切到噩梦/癫狂/0证自动展开，帮你在证据不足时用现象直接剪枝 -->
+      <div class="behavior-bar" id="behaviorBar" hidden>
+        <div class="behavior-tabs" id="behaviorTabs">
+          <button class="beh-tab active" data-group="smart" title="仅显示能区分当前剩余候选鬼的有效行为测试">当前有效</button>
+          <button class="beh-tab" data-group="env">环境道具</button>
+          <button class="beh-tab" data-group="hunt">猎杀速度</button>
+          <button class="beh-tab" data-group="tell">视觉绝活</button>
+        </div>
+        <div class="behavior-chips" id="behaviorChips"></div>
+        <button class="beh-clear-btn" id="btnClearClues" hidden title="清空所有已选行为线索">清空行为</button>
       </div>
     </section>
 
@@ -107,7 +125,7 @@
         <!-- 画布顶部悬浮工具条：视图模式 & 树控操作 -->
         <div class="canvas-toolbar">
           <div class="seg-group" id="viewModeGroup">
-            <button class="seg-btn active" data-mode="evidence">证据推理树</button>
+            <button class="seg-btn active" data-mode="evidence">智能推理树</button>
             <button class="seg-btn" data-mode="speed">移速分类树</button>
             <button class="seg-btn" data-mode="sanity">理智线树</button>
             <button class="seg-btn" data-mode="catalog">全图鉴树</button>
@@ -188,7 +206,8 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6-1.87 0-2.5 1.8-2.5 3.5 0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/></svg>
           <span>脚步测速</span>
         </div>
-        <button class="inst-btn primary" id="btnBpmTap" title="听脚步声按节奏连续点击（或按空格键）">点拍测速</button>
+        <button class="inst-btn primary" id="btnBpmTap" title="听脚步声按节奏连续点击（或按空格键）">点拍</button>
+        <button class="inst-btn mono" id="btnBpmMult" title="切换鬼魂移速倍率（自定义 / 天启 125% / 150% 自动折算基准移速）">100%</button>
         <button class="inst-btn" id="btnBpmClear">清空</button>
         <div class="bpm-readout mono" id="bpmReadout">-- m/s</div>
         <button class="inst-btn" id="btnBpmHighlight" disabled title="在树状图中高亮符合当前测速的鬼魂">按速高亮</button>

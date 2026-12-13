@@ -1,17 +1,28 @@
-// 《探灵手账 · PhasmaAtlas》主控模块：状态管理、画布平移缩放、侧边卷宗、原生 WPF 浮窗桥接
+// 《探灵手账 · PhasmaAtlas》v2.0 主控模块
+// 支持 6 大难度预设、双阶段（证据 → 行为）推理树、动态实战行为排查栏、BPM 倍率折算、原生 WPF 浮窗桥接
 
-import { EVIDENCES, EVIDENCE_MAP, GHOSTS, DIFFICULTIES } from '../data/ghosts.js';
+import {
+  EVIDENCES,
+  EVIDENCE_MAP,
+  GHOSTS,
+  DIFFICULTIES,
+  DIFFICULTY_MAP,
+  BEHAVIOR_CLUES
+} from '../data/ghosts.js';
 import { runDeduction } from './deduction.js';
 import { buildTreeModel, computeLayout, renderTreeToDom } from './treeRenderer.js';
 import { initSmudgeTimer, initBpmTapper } from './tools.js';
 
-const STORAGE_KEY = 'phasma_atlas_prefs_v1';
+const STORAGE_KEY = 'phasma_atlas_prefs_v2';
 
 const state = {
-  theme: 'dark',           // 'dark' | 'parchment'
-  difficulty: 3,           // 3 | 2 | 1 | 0
-  viewMode: 'evidence',    // 'evidence' | 'speed' | 'sanity' | 'catalog'
-  evidenceStates: {},      // id -> 0 (未查) | 1 (已确认) | -1 (已排除)
+  theme: 'dark',                 // 'dark' | 'parchment'
+  difficultyId: 'professional',  // 'amateur' | 'intermediate' | 'professional' | 'nightmare' | 'insanity' | 'zero'
+  viewMode: 'evidence',          // 'evidence' | 'speed' | 'sanity' | 'catalog'
+  evidenceStates: {},            // id -> 0 | 1 | -1
+  activeClues: new Set(),        // Set<clueId>
+  behaviorBarOpen: false,        // 噩梦/癫狂/0证自动展开，3证默认折叠可手动开关
+  behaviorTab: 'smart',          // 'smart' | 'env' | 'hunt' | 'tell'
   manualExcluded: new Set(),
   expandedGhosts: new Set(),
   branchOverrides: new Map(),
@@ -21,10 +32,8 @@ const state = {
   dossierGhostId: null,
   speedFilter: null,
   bpmHighlightActive: false,
-  // 画布平移与缩放
   cam: { x: 24, y: 54, scale: 1 },
   lastBounds: { width: 900, height: 600 },
-  // 宿主窗口状态
   host: {
     isNative: Boolean(window.chrome && window.chrome.webview),
     topmost: true,
@@ -34,7 +43,6 @@ const state = {
   }
 };
 
-// DOM 引用
 const els = {
   html: document.documentElement,
   dragRegion: document.getElementById('dragRegion'),
@@ -51,6 +59,12 @@ const els = {
   btnMax: document.getElementById('btnMax'),
   btnClose: document.getElementById('btnClose'),
   evidenceStrip: document.getElementById('evidenceStrip'),
+  btnBehaviorBar: document.getElementById('btnBehaviorBar'),
+  clueActiveCount: document.getElementById('clueActiveCount'),
+  behaviorBar: document.getElementById('behaviorBar'),
+  behaviorTabs: document.getElementById('behaviorTabs'),
+  behaviorChips: document.getElementById('behaviorChips'),
+  btnClearClues: document.getElementById('btnClearClues'),
   statusReadout: document.getElementById('statusReadout'),
   possibleCount: document.getElementById('possibleCount'),
   btnReset: document.getElementById('btnReset'),
@@ -80,6 +94,7 @@ const els = {
   smudgeClock: document.getElementById('smudgeClock'),
   smudgeFill: document.getElementById('smudgeFill'),
   btnBpmTap: document.getElementById('btnBpmTap'),
+  btnBpmMult: document.getElementById('btnBpmMult'),
   btnBpmClear: document.getElementById('btnBpmClear'),
   bpmReadout: document.getElementById('bpmReadout'),
   btnBpmHighlight: document.getElementById('btnBpmHighlight')
@@ -97,7 +112,9 @@ function loadPrefs() {
     if (!raw) return;
     const p = JSON.parse(raw);
     if (p.theme === 'dark' || p.theme === 'parchment') state.theme = p.theme;
-    if ([0, 1, 2, 3].includes(p.difficulty)) state.difficulty = p.difficulty;
+    if (p.difficultyId && DIFFICULTY_MAP[p.difficultyId]) {
+      state.difficultyId = p.difficultyId;
+    }
   } catch { /* ignore */ }
 }
 
@@ -105,7 +122,7 @@ function savePrefs() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       theme: state.theme,
-      difficulty: state.difficulty
+      difficultyId: state.difficultyId
     }));
   } catch { /* ignore */ }
 }
@@ -119,12 +136,23 @@ function applyTheme(theme) {
 }
 
 function renderDifficultyGroup() {
-  els.difficultyGroup.innerHTML = DIFFICULTIES.map(d => `
-    <button class="seg-btn ${state.difficulty === d.id ? 'active' : ''}" data-diff="${d.id}" title="${d.desc}">${d.short}</button>
-  `).join('');
+  els.difficultyGroup.innerHTML = DIFFICULTIES.map(d => {
+    const text = d.evidenceCap < 3 && d.id !== 'zero' ? `${d.short}·${d.evidenceCap}证` : d.short;
+    return `<button class="seg-btn ${state.difficultyId === d.id ? 'active' : ''}" data-diff="${d.id}" title="${d.label}\n${d.desc}">${text}</button>`;
+  }).join('');
+
   els.difficultyGroup.querySelectorAll('.seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      state.difficulty = Number(btn.dataset.diff);
+      const nextId = btn.dataset.diff;
+      state.difficultyId = nextId;
+      const diff = DIFFICULTY_MAP[nextId];
+      // 切换到噩梦(2证)/癫狂(1证)/0证时自动展开实战行为排查栏；切回3证若无已选行为则清爽收起
+      if (diff.evidenceCap < 3) {
+        state.behaviorBarOpen = true;
+      } else if (state.activeClues.size === 0) {
+        state.behaviorBarOpen = false;
+      }
+      state.branchOverrides.clear();
       savePrefs();
       renderDifficultyGroup();
       updateAll(true);
@@ -137,7 +165,8 @@ function renderEvidenceBar(deduction) {
   for (const ev of EVIDENCES) {
     const st = state.evidenceStates[ev.id] || 0;
     const stat = deduction.evidenceStats[ev.id];
-    const isRec = deduction.recommendedNext?.id === ev.id && deduction.confirmedIds.length > 0;
+    const isRec = deduction.recommendedEvidence?.id === ev.id && deduction.confirmedIds.length > 0;
+    const isMimicOrbOnly = stat.isMimicOrbOnly && st === 0;
 
     const btn = document.createElement('button');
     btn.className = [
@@ -145,9 +174,18 @@ function renderEvidenceBar(deduction) {
       st === 1 ? 'state-confirmed' : '',
       st === -1 ? 'state-excluded' : '',
       stat.impossible ? 'state-impossible' : '',
-      isRec ? 'is-recommended' : ''
+      isRec ? 'is-recommended' : '',
+      isMimicOrbOnly ? 'is-mimic-orb-only' : ''
     ].filter(Boolean).join(' ');
-    btn.title = `${ev.name}（${ev.en}）\n${ev.hint}\n\n左键：未查 → 确认 → 排除\n右键：直接标记/取消排除`;
+
+    const diffHint = deduction.cap === 2 || deduction.cap === 1
+      ? `\n（${deduction.diff.short}隐藏了部分证据：右键排除仅淘汰必出该证据或剩余证据不足的灵体）`
+      : '';
+    const mimicHint = isMimicOrbOnly
+      ? `\n★ 当前标准证据槽已满，但仍建议查灵球以确认/排除【拟魂】！`
+      : '';
+
+    btn.title = `${ev.name}（${ev.en}）\n${ev.hint}${mimicHint}${diffHint}\n\n左键：未查 → 确认 → 排除\n右键：直接标记/取消排除`;
 
     btn.innerHTML = `
       <span class="ev-icon">${ev.icon}</span>
@@ -160,6 +198,7 @@ function renderEvidenceBar(deduction) {
       const cur = state.evidenceStates[ev.id] || 0;
       const next = cur === 0 ? 1 : (cur === 1 ? -1 : 0);
       state.evidenceStates[ev.id] = next;
+      state.branchOverrides.clear();
       updateAll(true);
     });
 
@@ -167,6 +206,7 @@ function renderEvidenceBar(deduction) {
       e.preventDefault();
       const cur = state.evidenceStates[ev.id] || 0;
       state.evidenceStates[ev.id] = cur === -1 ? 0 : -1;
+      state.branchOverrides.clear();
       updateAll(true);
     });
 
@@ -175,18 +215,79 @@ function renderEvidenceBar(deduction) {
   els.evidenceStrip.innerHTML = '';
   els.evidenceStrip.appendChild(frag);
 
+  // 行为排查切换按钮计数
+  const clueCnt = state.activeClues.size;
+  els.btnBehaviorBar.classList.toggle('active', state.behaviorBarOpen || clueCnt > 0);
+  els.clueActiveCount.hidden = clueCnt === 0;
+  els.clueActiveCount.textContent = String(clueCnt);
+
   // 状态计数读数
   const cnt = deduction.possibleGhosts.length;
   els.statusReadout.classList.remove('locked', 'empty');
   if (cnt === 1) {
     els.statusReadout.classList.add('locked');
-    els.possibleCount.textContent = `已锁定：${deduction.possibleGhosts[0].zh}`;
+    els.possibleCount.textContent = `锁定：${deduction.possibleGhosts[0].zh}`;
   } else if (cnt === 0) {
     els.statusReadout.classList.add('empty');
-    els.possibleCount.textContent = '0 / 30（矛盾）';
+    els.possibleCount.textContent = '0 / 30（冲突）';
   } else {
     els.possibleCount.textContent = `${cnt} / ${GHOSTS.length}`;
   }
+}
+
+function renderBehaviorBar(deduction) {
+  els.behaviorBar.hidden = !state.behaviorBarOpen;
+  els.btnClearClues.hidden = state.activeClues.size === 0;
+  if (!state.behaviorBarOpen) return;
+
+  els.behaviorTabs.querySelectorAll('.beh-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.group === state.behaviorTab);
+  });
+
+  let list = [];
+  if (state.behaviorTab === 'smart') {
+    // 当前有效模式：已选中的放最前面 + 其余按区分度排序，只展示对当前候选鬼真正有区分力的测试！
+    const activeOnes = BEHAVIOR_CLUES.filter(c => state.activeClues.has(c.id));
+    const usefulOnes = BEHAVIOR_CLUES
+      .filter(c => !state.activeClues.has(c.id) && deduction.clueStats[c.id].useful)
+      .sort((a, b) => deduction.clueStats[b.id].eliminatedIfClicked - deduction.clueStats[a.id].eliminatedIfClicked);
+    list = [...activeOnes, ...usefulOnes];
+  } else {
+    list = BEHAVIOR_CLUES.filter(c => c.group === state.behaviorTab);
+  }
+
+  if (list.length === 0) {
+    els.behaviorChips.innerHTML = `<span class="beh-empty-hint">${deduction.possibleGhosts.length <= 1 ? '已锁定或无更多可区分行为。' : '当前候选已无更多单一捷径，请结合树状图中的移速/圣木测试排查。'}</span>`;
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const clue of list) {
+    const st = deduction.clueStats[clue.id];
+    const btn = document.createElement('button');
+    btn.className = [
+      'beh-chip',
+      `kind-${clue.kind}`,
+      st.active ? 'active' : '',
+      (!st.active && !st.useful && state.behaviorTab !== 'smart') ? 'dimmed' : ''
+    ].filter(Boolean).join(' ');
+    btn.title = `${clue.label}\n${clue.hint}`;
+
+    const deltaTag = st.active
+      ? '✓'
+      : (st.useful ? `-${st.eliminatedIfClicked}` : '');
+
+    btn.innerHTML = `<span>${clue.short}</span>${deltaTag ? `<span class="beh-delta">${deltaTag}</span>` : ''}`;
+    btn.addEventListener('click', () => {
+      if (state.activeClues.has(clue.id)) state.activeClues.delete(clue.id);
+      else state.activeClues.add(clue.id);
+      state.branchOverrides.clear();
+      updateAll(true);
+    });
+    frag.appendChild(btn);
+  }
+  els.behaviorChips.innerHTML = '';
+  els.behaviorChips.appendChild(frag);
 }
 
 function renderRecommendBanner(deduction) {
@@ -196,7 +297,7 @@ function renderRecommendBanner(deduction) {
   if (cnt === 0) {
     els.recommendBanner.hidden = false;
     els.recommendBanner.classList.add('alert');
-    els.recommendBanner.innerHTML = `当前证据组合不存在对应鬼魂 — 请检查是否误排、切换难度，或按 <strong>R</strong> 重开一局。`;
+    els.recommendBanner.innerHTML = `在【<strong>${deduction.diff.short}</strong>】下没有匹配灵体 — 请检查是否误排、切换难度，或按 <strong>R</strong> 重开。`;
     return;
   }
 
@@ -211,27 +312,40 @@ function renderRecommendBanner(deduction) {
   if (state.bpmHighlightActive && typeof state.speedFilter === 'number') {
     const hitCount = deduction.possibleGhosts.filter(g => deduction.results.get(g.id).speedMatch).length;
     els.recommendBanner.hidden = false;
-    els.recommendBanner.innerHTML = `脚步测速高亮中（约 <strong>${state.speedFilter.toFixed(2)} m/s</strong>）：命中 <strong>${hitCount}</strong> 只候选灵体。`;
+    els.recommendBanner.innerHTML = `脚步测速高亮中（折算基准 <strong>${state.speedFilter.toFixed(2)} m/s</strong>）：命中 <strong>${hitCount}</strong> 只候选灵体。`;
+    return;
+  }
+
+  // 残局行为推演阶段提示（噩梦满2证 / 癫狂满1证 / 0证模式）
+  if (deduction.stage === 'behavior' && state.viewMode === 'evidence' && !state.searchQuery.trim()) {
+    els.recommendBanner.hidden = false;
+    const mimicHint = deduction.canCheckMimicOrb ? `（先查鬼房有无<strong>伪灵球</strong>以防拟魂）` : '';
+    const topClue = deduction.recommendedClues[0];
+    const clueHint = topClue ? `，或实测 <strong>${topClue.clue.label}</strong>（可排 ${topClue.eliminates} 只）` : '';
+    els.recommendBanner.innerHTML = `<strong>${deduction.diff.short}（${deduction.diff.badge}）</strong>已切入<strong>残局行为推理树</strong>${mimicHint}${clueHint}。`;
     return;
   }
 
   if (state.viewMode === 'evidence' && deduction.confirmedIds.length === 0 && !state.searchQuery.trim()) {
     els.recommendBanner.hidden = false;
-    els.recommendBanner.innerHTML = `点击上方<strong>证据印章</strong>或树中分支即可实时剪枝；点击任意鬼魂卡片向右展开<strong>思维导图档案</strong>。`;
+    const capNote = deduction.cap < 3
+      ? `<strong>${deduction.diff.short}</strong>仅给 <strong>${deduction.cap}</strong> 项证据（必出证据已生效），凑齐后自动转行为排查树。`
+      : `点击上方<strong>证据印章</strong>或树中分支实时剪枝；点任意鬼魂向右展开<strong>思维导图档案</strong>。`;
+    els.recommendBanner.innerHTML = capNote;
     return;
   }
 
-  if (deduction.recommendedNext && state.viewMode === 'evidence') {
-    const recEv = EVIDENCE_MAP[deduction.recommendedNext.id];
+  if (deduction.recommendedEvidence && state.viewMode === 'evidence') {
+    const recEv = EVIDENCE_MAP[deduction.recommendedEvidence.id];
     els.recommendBanner.hidden = false;
-    els.recommendBanner.innerHTML = `建议优先核验 <strong>${recEv.name}</strong>（可区分当前 ${deduction.recommendedNext.total} 只候选中的 ${deduction.recommendedNext.count} 只）。`;
+    els.recommendBanner.innerHTML = `建议优先核验 <strong>${recEv.name}</strong>（可区分当前 ${deduction.recommendedEvidence.total} 只候选中的 ${deduction.recommendedEvidence.count} 只）。`;
     return;
   }
 
   els.recommendBanner.hidden = true;
 }
 
-function openDossier(ghostId) {
+function openDossier(ghostId, deduction) {
   const g = GHOSTS.find(item => item.id === ghostId);
   if (!g) return;
   state.dossierGhostId = ghostId;
@@ -243,12 +357,18 @@ function openDossier(ghostId) {
     const e = EVIDENCE_MAP[id];
     const hit = state.evidenceStates[id] === 1;
     const isForced = g.forcedEvidence === id;
-    return `<span class="ev-chip ${hit ? 'hit' : (isForced ? 'forced' : '')}">${e.name}${isForced ? ' · 必出' : ''}</span>`;
-  }).join('') + (g.fakeEvidence ? `<span class="ev-chip fake">伪·灵球（恒定可见）</span>` : '');
+    return `<span class="ev-chip ${hit ? 'hit' : (isForced ? 'forced' : '')}">${e.name}${isForced ? ' · 噩梦/癫狂必出' : ''}</span>`;
+  }).join('') + (g.fakeEvidence ? `<span class="ev-chip fake">伪·灵球（0证局也可见）</span>` : '');
+
+  const evalRes = deduction ? deduction.results.get(g.id) : null;
+  const ruledNote = evalRes && !evalRes.possible
+    ? `<div class="dossier-section" style="border-color:var(--crimson-border);background:var(--crimson-soft);color:var(--crimson);font-size:12px;">当前局已排除：${evalRes.reason}</div>`
+    : '';
 
   els.dossierBody.innerHTML = `
+    ${ruledNote}
     <div class="dossier-section">
-      <div class="dossier-sec-title">证据组合</div>
+      <div class="dossier-sec-title">证据组合与必出规则</div>
       <div class="ghost-ev-row" style="margin-bottom:0">${evRows}</div>
     </div>
     <div class="dossier-section">
@@ -264,8 +384,8 @@ function openDossier(ghostId) {
       <ul class="detail-list">${g.traits.map(t => `<li>${t}</li>`).join('')}</ul>
     </div>
     <div class="dossier-section">
-      <div class="dossier-sec-title">实战快速验证 / 0 证据测试</div>
-      <div class="dossier-test-box">${g.quickTest}</div>
+      <div class="dossier-sec-title">噩梦 / 癫狂 / 0 证据破局实测</div>
+      <div class="dossier-test-box">${g.limitedEvTip}<br/><br/>${g.quickTest}</div>
     </div>
   `;
 
@@ -299,7 +419,6 @@ function fitToViewport(allowZoomOutFar = false) {
 
   const fitW = availW / bw;
   const fitH = availH / bh;
-  // 横向优先保证所有展开列（含鬼魂4条手账子分支）完整可见；纵向过长（如30鬼全景树）则保底清晰字号供拖拽浏览
   const targetScale = allowZoomOutFar
     ? Math.max(0.36, Math.min(1.0, Math.min(fitW, fitH)))
     : Math.max(0.56, Math.min(1.0, fitW, Math.max(0.76, fitH)));
@@ -330,6 +449,8 @@ function zoomAt(factor, clientX, clientY) {
   applyCamera();
 }
 
+let latestDeduction = null;
+
 const treeHandlers = {
   onConfirmEvidence(evId) {
     state.evidenceStates[evId] = 1;
@@ -343,6 +464,13 @@ const treeHandlers = {
   },
   onExcludeEvidence(evId) {
     state.evidenceStates[evId] = -1;
+    state.branchOverrides.clear();
+    updateAll(true);
+  },
+  onToggleClue(clueId) {
+    if (state.activeClues.has(clueId)) state.activeClues.delete(clueId);
+    else state.activeClues.add(clueId);
+    state.branchOverrides.clear();
     updateAll(true);
   },
   onToggleBranch(branchId, nextExpanded) {
@@ -364,13 +492,21 @@ const treeHandlers = {
     updateAll(false);
   },
   onOpenDossier(ghostId) {
-    openDossier(ghostId);
+    openDossier(ghostId, latestDeduction);
   }
 };
 
 function updateAll(autoFit = false) {
   const deduction = runDeduction(state);
+  latestDeduction = deduction;
+
+  // 若在噩梦/癫狂满槽进入残局行为推演阶段，自动帮玩家打开行为排查栏
+  if (deduction.stage === 'behavior' && deduction.cap < 3 && !state.behaviorBarOpen) {
+    state.behaviorBarOpen = true;
+  }
+
   renderEvidenceBar(deduction);
+  renderBehaviorBar(deduction);
   renderRecommendBanner(deduction);
 
   const treeModel = buildTreeModel(state, deduction);
@@ -386,7 +522,7 @@ function updateAll(autoFit = false) {
   );
 
   if (state.dossierGhostId) {
-    openDossier(state.dossierGhostId);
+    openDossier(state.dossierGhostId, deduction);
   }
 
   if (autoFit) {
@@ -396,6 +532,7 @@ function updateAll(autoFit = false) {
 
 function resetInvestigation() {
   state.evidenceStates = {};
+  state.activeClues.clear();
   state.manualExcluded.clear();
   state.expandedGhosts.clear();
   state.branchOverrides.clear();
@@ -406,7 +543,6 @@ function resetInvestigation() {
   updateAll(true);
 }
 
-// ================= 画布交互：拖拽平移 + 滚轮缩放 =================
 function initPanZoom() {
   let dragging = false;
   let startX = 0;
@@ -454,7 +590,6 @@ function initPanZoom() {
   });
 }
 
-// ================= 原生浮窗桥接 =================
 const HOTKEY_CYCLE = [
   { mode: 'both', label: 'F2/Ins' },
   { mode: 'f2', label: '仅 F2' },
@@ -489,9 +624,7 @@ function initHostBridge() {
   });
 
   els.dragRegion.addEventListener('mousedown', (e) => {
-    if (e.button === 0) {
-      postNative({ action: 'drag' });
-    }
+    if (e.button === 0) postNative({ action: 'drag' });
   });
   els.dragRegion.addEventListener('dblclick', () => postNative({ action: 'maximize' }));
 
@@ -518,20 +651,46 @@ function initHostBridge() {
   postNative({ action: 'requestHostState' });
 }
 
-// ================= 启动与事件绑定 =================
 function bootstrap() {
   loadPrefs();
+  if (DIFFICULTY_MAP[state.difficultyId]?.evidenceCap < 3) {
+    state.behaviorBarOpen = true;
+  }
   applyTheme(state.theme);
   renderDifficultyGroup();
   initHostBridge();
   initPanZoom();
 
-  // 主题切换
   els.btnTheme.addEventListener('click', () => {
     applyTheme(state.theme === 'dark' ? 'parchment' : 'dark');
   });
 
-  // 树视图模式切换
+  els.btnBehaviorBar.addEventListener('click', () => {
+    state.behaviorBarOpen = !state.behaviorBarOpen;
+    updateAll(false);
+  });
+
+  els.behaviorTabs.querySelectorAll('.beh-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.behaviorTab = btn.dataset.group;
+      renderBehaviorBar(latestDeduction);
+    });
+  });
+
+  els.btnClearClues.addEventListener('click', () => {
+    state.activeClues.clear();
+    state.branchOverrides.clear();
+    updateAll(true);
+  });
+
+  // 鼠标滚轮可直接横向滑动行为排查条
+  els.behaviorChips.addEventListener('wheel', (e) => {
+    if (els.behaviorChips.scrollWidth > els.behaviorChips.clientWidth) {
+      e.preventDefault();
+      els.behaviorChips.scrollLeft += e.deltaY || e.deltaX;
+    }
+  }, { passive: false });
+
   els.viewModeGroup.querySelectorAll('.seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       els.viewModeGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
@@ -542,14 +701,12 @@ function bootstrap() {
     });
   });
 
-  // 仅看候选切换
   els.btnHideExcluded.addEventListener('click', () => {
     state.hideExcluded = !state.hideExcluded;
     els.btnHideExcluded.classList.toggle('active', state.hideExcluded);
     updateAll(true);
   });
 
-  // 展开/折叠全树
   els.btnExpandToggle.addEventListener('click', () => {
     state.expandAll = !state.expandAll;
     state.branchOverrides.clear();
@@ -558,12 +715,10 @@ function bootstrap() {
     updateAll(true);
   });
 
-  // 缩放与适配
   els.btnZoomIn.addEventListener('click', () => zoomAt(1.16));
   els.btnZoomOut.addEventListener('click', () => zoomAt(0.86));
   els.btnFit.addEventListener('click', () => fitToViewport(true));
 
-  // 搜索框
   els.searchInput.addEventListener('input', () => {
     state.searchQuery = els.searchInput.value;
     els.searchBox.classList.toggle('has-value', Boolean(state.searchQuery));
@@ -576,11 +731,9 @@ function bootstrap() {
     updateAll(true);
   });
 
-  // 重置与侧栏关闭
   els.btnReset.addEventListener('click', resetInvestigation);
   els.btnCloseDossier.addEventListener('click', closeDossier);
 
-  // 底部外勤仪表：圣木计时 & 脚步测速
   const smudge = initSmudgeTimer({
     btnToggle: els.btnSmudgeToggle,
     btnReset: els.btnSmudgeReset,
@@ -590,6 +743,7 @@ function bootstrap() {
 
   const bpm = initBpmTapper({
     btnTap: els.btnBpmTap,
+    btnMult: els.btnBpmMult,
     btnClear: els.btnBpmClear,
     readoutEl: els.bpmReadout,
     btnHighlight: els.btnBpmHighlight,
@@ -610,12 +764,9 @@ function bootstrap() {
     updateAll(false);
   });
 
-  // 窗口内快捷键
   window.addEventListener('keydown', (e) => {
     if (document.activeElement === els.searchInput) {
-      if (e.key === 'Escape') {
-        els.searchInput.blur();
-      }
+      if (e.key === 'Escape') els.searchInput.blur();
       return;
     }
     if (e.key === 'r' || e.key === 'R') {

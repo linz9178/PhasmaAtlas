@@ -1,19 +1,22 @@
-// 《探灵手账 · PhasmaAtlas》核心推理引擎
-// 严格遵循《恐鬼症》规则：支持 3/2/1/0 证据上限、必出证据（Forced Evidence）、拟魂恒定伪灵球、手动排除与移速筛选
+// 《探灵手账 · PhasmaAtlas》v2.0 多难度 + 实战行为复合推理引擎
+// 完整支持：业余/中级/专业(3证)、噩梦(2证)、癫狂(1证)、0证据盲猜、必出证据、拟魂伪灵球、22项实战行为线索
 
-import { EVIDENCES, GHOSTS } from '../data/ghosts.js';
+import { EVIDENCES, GHOSTS, DIFFICULTY_MAP, BEHAVIOR_CLUES, BEHAVIOR_CLUE_MAP } from '../data/ghosts.js';
+
+export function getDifficultyObj(difficultyId) {
+  return DIFFICULTY_MAP[difficultyId] || DIFFICULTY_MAP.professional;
+}
 
 /**
- * 判断单只鬼魂在当前调查状态下是否仍可能存活
- * @param {object} ghost
- * @param {object} state { difficulty: 3|2|1|0, evidenceStates: Record<id, 0|1|-1>, manualExcluded: Set<string>, speedFilter: number|null }
- * @returns {{ possible: boolean, reason: string, usesMimicOrb: boolean }}
+ * 评估单只鬼魂在当前【证据 + 难度 + 实战行为线索】下的存活状态
  */
 export function evaluateGhost(ghost, state) {
-  const { difficulty, evidenceStates, manualExcluded, speedFilter } = state;
+  const diff = getDifficultyObj(state.difficultyId);
+  const cap = diff.evidenceCap;
+  const { evidenceStates, manualExcluded, activeClues, speedFilter } = state;
 
   if (manualExcluded.has(ghost.id)) {
-    return { possible: false, reason: '手动排除', usesMimicOrb: false };
+    return { possible: false, reason: '手动排除', usesMimicOrb: false, speedMatch: false };
   }
 
   const confirmed = [];
@@ -25,67 +28,74 @@ export function evaluateGhost(ghost, state) {
   }
 
   const isMimic = ghost.id === 'mimic';
-  // 拟魂有效可见证据 = 3 项真实证据 + 恒定伪灵球
   const visibleEvidences = isMimic ? [...ghost.evidences, 'orbs'] : ghost.evidences;
 
-  // 1. 所有【已确认】证据必须在该鬼可见证据内
+  // 1. 已确认证据必须全部命中
   for (const evId of confirmed) {
     if (!visibleEvidences.includes(evId)) {
-      return { possible: false, reason: `不具备已确认证据`, usesMimicOrb: false };
+      return { possible: false, reason: '缺少已确认证据', usesMimicOrb: false, speedMatch: false };
     }
   }
 
-  // 2. 难度上限（噩梦 2 证据 / 癫狂 1 证据 / 0 证据）
+  // 2. 证据数量上限校验（拟魂的伪灵球不占真实证据槽）
   const realConfirmedCount = isMimic
     ? confirmed.filter(id => id !== 'orbs').length
     : confirmed.length;
 
-  if (realConfirmedCount > difficulty) {
+  if (realConfirmedCount > cap) {
     return {
       possible: false,
-      reason: `超出当前 ${difficulty} 证据上限`,
-      usesMimicOrb: false
+      reason: `超出${diff.short}（${cap}证）上限`,
+      usesMimicOrb: false,
+      speedMatch: false
     };
   }
 
-  // 3. 处理【已排除】证据规则
-  if (difficulty === 3) {
-    // 标准 3 证据：任何一项自身证据（含拟魂伪灵球）被排除，则直接淘汰
+  // 3. 已排除证据规则（区分 3证 / 2证噩梦 / 1证癫狂 / 0证）
+  if (cap === 3) {
     for (const evId of excluded) {
       if (visibleEvidences.includes(evId)) {
-        return { possible: false, reason: '具备已排除证据', usesMimicOrb: false };
+        return { possible: false, reason: '含已排除证据', usesMimicOrb: false, speedMatch: false };
       }
     }
-  } else if (difficulty === 0) {
-    // 0 证据模式：只有拟魂恒定出伪灵球；若排除了灵球，则淘汰拟魂
+  } else if (cap === 0) {
+    // 0 证据模式：仅拟魂保留恒定伪灵球
     if (isMimic && excluded.includes('orbs')) {
-      return { possible: false, reason: '拟魂在 0 证据局仍必出伪灵球', usesMimicOrb: false };
+      return { possible: false, reason: '0证局拟魂仍必出伪灵球', usesMimicOrb: false, speedMatch: false };
     }
   } else {
-    // 2 证据（噩梦）或 1 证据（癫狂）
-    // a) 拟魂的伪灵球是被动特征，绝不会被隐藏 -> 排除灵球即淘汰拟魂
+    // 噩梦(2证) / 癫狂(1证)
     if (isMimic && excluded.includes('orbs')) {
-      return { possible: false, reason: '拟魂恒定出现伪灵球', usesMimicOrb: false };
+      return { possible: false, reason: '拟魂恒定出伪灵球', usesMimicOrb: false, speedMatch: false };
     }
-
-    // b) 必出证据（Forced Evidence）绝不会被隐藏 -> 排除必出证据即淘汰该鬼
     if (ghost.forcedEvidence && excluded.includes(ghost.forcedEvidence)) {
-      return { possible: false, reason: '已排除该鬼必出证据', usesMimicOrb: false };
+      return { possible: false, reason: '已排除该鬼必出证据', usesMimicOrb: false, speedMatch: false };
     }
-
-    // c) 剩余未排除的真实证据数量必须 >= difficulty（否则凑不出本局应有证据数）
     const remainingReal = ghost.evidences.filter(id => !excluded.includes(id));
-    if (remainingReal.length < difficulty) {
-      return { possible: false, reason: '剩余未排除证据不足', usesMimicOrb: false };
+    if (remainingReal.length < cap) {
+      return { possible: false, reason: `未排除证据不足${cap}项`, usesMimicOrb: false, speedMatch: false };
     }
-
-    // d) 如果已找齐本局全部真实证据槽（realConfirmedCount === difficulty），但还没出现该鬼的必出证据 -> 淘汰！
-    if (ghost.forcedEvidence && realConfirmedCount === difficulty && !confirmed.includes(ghost.forcedEvidence)) {
-      return { possible: false, reason: '已满证据槽但未出现必出证据', usesMimicOrb: false };
+    // 真实证据槽已满但尚未出现该鬼的必出证据 -> 必淘汰！
+    if (ghost.forcedEvidence && realConfirmedCount === cap && !confirmed.includes(ghost.forcedEvidence)) {
+      return { possible: false, reason: '满证未出必出证据', usesMimicOrb: false, speedMatch: false };
     }
   }
 
-  // 4. 可选：脚步测速软匹配（仅标记是否匹配测速，或按开关筛选）
+  // 4. 实战行为排查线索（全难度通用，噩梦/癫狂/0证核心定鬼利器）
+  if (activeClues && activeClues.size > 0) {
+    for (const clueId of activeClues) {
+      const clue = BEHAVIOR_CLUE_MAP[clueId];
+      if (!clue) continue;
+      if (clue.kind === 'exclude' && clue.targets.includes(ghost.id)) {
+        return { possible: false, reason: `行为排除：${clue.label}`, usesMimicOrb: false, speedMatch: false };
+      }
+      if (clue.kind === 'keep' && !clue.targets.includes(ghost.id)) {
+        return { possible: false, reason: `不符：${clue.label}`, usesMimicOrb: false, speedMatch: false };
+      }
+    }
+  }
+
+  // 5. 脚步测速软匹配（speedFilter 已换算为 100% 基准移速）
   let speedMatch = true;
   if (typeof speedFilter === 'number' && !Number.isNaN(speedFilter)) {
     const tol = 0.22;
@@ -101,9 +111,12 @@ export function evaluateGhost(ghost, state) {
 }
 
 /**
- * 批量推理：返回所有鬼魂评估结果、存活名单、以及每项未选证据的“下一步信息增益”
+ * 全局复合推理：输出存活名单、当前所处调查阶段（证据阶段 vs 残局行为推演阶段）、证据增益与行为测试增益
  */
 export function runDeduction(state) {
+  const diff = getDifficultyObj(state.difficultyId);
+  const cap = diff.evidenceCap;
+
   const results = new Map();
   const possibleGhosts = [];
   const ruledOutGhosts = [];
@@ -118,7 +131,24 @@ export function runDeduction(state) {
   const confirmedIds = EVIDENCES.filter(e => state.evidenceStates[e.id] === 1).map(e => e.id);
   const excludedIds = EVIDENCES.filter(e => state.evidenceStates[e.id] === -1).map(e => e.id);
 
-  // 计算每项证据在当前剩余鬼魂中的出现情况（哪些证据还值得继续查、哪些已被彻底排光）
+  // 判断“真实证据槽”是否已满（注意拟魂在满槽后仍可能额外查出伪灵球）
+  const mimicSurvives = possibleGhosts.some(g => g.id === 'mimic');
+  const orbConfirmed = confirmedIds.includes('orbs');
+  const orbExcluded = excludedIds.includes('orbs');
+  const nonOrbConfirmedCount = confirmedIds.filter(id => id !== 'orbs').length;
+
+  // 对普通鬼而言，已确认 >= cap 即满证据槽
+  const normalSlotsFull = cap === 0 || confirmedIds.length >= cap;
+  // 拟魂是否还能额外检查伪灵球（没确认也没排除灵球，且拟魂存活）
+  const canCheckMimicOrb = mimicSurvives && !orbConfirmed && !orbExcluded;
+
+  // 当前调查阶段判断
+  let stage = 'evidence';
+  if (possibleGhosts.length === 0) stage = 'contradiction';
+  else if (possibleGhosts.length === 1) stage = 'locked';
+  else if (normalSlotsFull) stage = 'behavior';
+
+  // 计算每项证据的存活计数
   const evidenceStats = {};
   for (const ev of EVIDENCES) {
     const matchingGhosts = possibleGhosts.filter(g => {
@@ -126,37 +156,96 @@ export function runDeduction(state) {
       return vis.includes(ev.id);
     });
     const st = state.evidenceStates[ev.id] || 0;
-    const isImpossibleToFind = st === 0 && matchingGhosts.length === 0 && possibleGhosts.length > 0;
+    // 在 0 证据模式下，只有灵球（拟魂伪证）可能出现；其余 6 项在 0 证局不会出现
+    const impossibleInZero = cap === 0 && ev.id !== 'orbs';
+    const slotsFullForNonOrb = normalSlotsFull && !(ev.id === 'orbs' && canCheckMimicOrb) && !(mimicSurvives && orbConfirmed && nonOrbConfirmedCount < cap);
+    const isImpossibleToFind = st === 0 && possibleGhosts.length > 0 && (
+      matchingGhosts.length === 0 || impossibleInZero || slotsFullForNonOrb
+    );
+
     evidenceStats[ev.id] = {
       count: matchingGhosts.length,
       ghosts: matchingGhosts,
-      impossible: isImpossibleToFind
+      impossible: isImpossibleToFind,
+      isMimicOrbOnly: normalSlotsFull && ev.id === 'orbs' && canCheckMimicOrb
     };
   }
 
-  // 计算下一步最具区分度的“推荐查证”证据（最接近把剩余鬼魂对半分的未选证据）
-  let recommendedNext = null;
-  if (possibleGhosts.length > 1) {
+  // 计算每项实战行为线索对“当前剩余候选鬼”的区分度
+  const clueStats = {};
+  for (const clue of BEHAVIOR_CLUES) {
+    const isActive = state.activeClues.has(clue.id);
+    let eliminatedIfClicked = 0;
+    let remainingIfClicked = 0;
+    let nonMimicHits = 0;
+    for (const g of possibleGhosts) {
+      const hit = clue.targets.includes(g.id);
+      if (hit && g.id !== 'mimic') nonMimicHits++;
+      const survives = clue.kind === 'exclude' ? !hit : hit;
+      if (survives) remainingIfClicked++;
+      else eliminatedIfClicked++;
+    }
+    // 只有当点选它能实际淘汰 >=1 只、不会全灭、且（若是锁定类线索）至少命中一只非拟魂真身时，才算真正值得测试的线索！
+    const meaningfulTarget = clue.kind === 'exclude' ? eliminatedIfClicked > 0 : nonMimicHits > 0;
+    const useful = !isActive && possibleGhosts.length > 1 && eliminatedIfClicked > 0 && remainingIfClicked > 0 && meaningfulTarget;
+    clueStats[clue.id] = {
+      active: isActive,
+      eliminatedIfClicked,
+      remainingIfClicked,
+      useful
+    };
+  }
+
+  // 推荐下一步查证证据（仅证据未满时）
+  let recommendedEvidence = null;
+  if (stage === 'evidence' && possibleGhosts.length > 1) {
     let bestScore = Infinity;
     for (const ev of EVIDENCES) {
       if ((state.evidenceStates[ev.id] || 0) !== 0) continue;
+      if (evidenceStats[ev.id].impossible) continue;
       const c = evidenceStats[ev.id].count;
       if (c === 0 || c === possibleGhosts.length) continue;
       const balance = Math.abs(c - possibleGhosts.length / 2);
       if (balance < bestScore) {
         bestScore = balance;
-        recommendedNext = { id: ev.id, count: c, total: possibleGhosts.length };
+        recommendedEvidence = { id: ev.id, count: c, total: possibleGhosts.length };
       }
     }
   }
 
+  // 推荐下一步实战行为测试（按能把剩余鬼魂区分得最干净的程度排序）
+  const recommendedClues = [];
+  if (possibleGhosts.length > 1) {
+    for (const clue of BEHAVIOR_CLUES) {
+      const st = clueStats[clue.id];
+      if (!st.useful) continue;
+      // 优先推荐信息增益高的（能直接锁定或切分比例高的）
+      const splitBalance = Math.abs(st.remainingIfClicked - possibleGhosts.length / 2);
+      const directLockBonus = st.remainingIfClicked <= 2 ? -2 : 0;
+      recommendedClues.push({
+        clue,
+        eliminates: st.eliminatedIfClicked,
+        remains: st.remainingIfClicked,
+        score: splitBalance + directLockBonus
+      });
+    }
+    recommendedClues.sort((a, b) => a.score - b.score || b.eliminates - a.eliminates);
+  }
+
   return {
+    diff,
+    cap,
+    stage,
+    normalSlotsFull,
+    canCheckMimicOrb,
     results,
     possibleGhosts,
     ruledOutGhosts,
     confirmedIds,
     excludedIds,
     evidenceStats,
-    recommendedNext
+    clueStats,
+    recommendedEvidence,
+    recommendedClues: recommendedClues.slice(0, 4)
   };
 }

@@ -70,16 +70,18 @@ export function initSmudgeTimer({ btnToggle, btnReset, clockEl, fillEl }) {
 
 /**
  * 猎杀脚步声节奏测速器
- * 恐鬼症标准校准：正常鬼 1.70 m/s 约对应 115 BPM（步距约 0.887 m/步）
+ * 恐鬼症标准校准：正常鬼 1.70 m/s 约对应 115 BPM（支持自定义/天启 100% / 125% / 150% 鬼魂移速倍率折算！）
  */
-export function initBpmTapper({ btnTap, btnClear, readoutEl, btnHighlight, onSpeedChange }) {
+export function initBpmTapper({ btnTap, btnClear, btnMult, readoutEl, btnHighlight, onSpeedChange }) {
+  const MULTS = [1.0, 1.25, 1.5];
+  let multIdx = 0;
   let taps = [];
-  let currentSpeed = null;
+  let currentBaseSpeed = null;
 
   function calc() {
     if (taps.length < 2) {
       readoutEl.textContent = taps.length === 1 ? '继续按节奏点…' : '-- m/s';
-      currentSpeed = null;
+      currentBaseSpeed = null;
       btnHighlight.disabled = true;
       onSpeedChange(null);
       return;
@@ -91,23 +93,26 @@ export function initBpmTapper({ btnTap, btnClear, readoutEl, btnHighlight, onSpe
     }
     const avgMs = intervals.reduce((a, b) => a + b, 0) / intervals.length;
     const bpm = Math.round(60000 / avgMs);
-    // 115 BPM ≈ 1.70 m/s
-    const speed = Math.max(0.35, Math.min(3.8, (bpm / 115) * 1.7));
-    currentSpeed = Number(speed.toFixed(2));
+    const mult = MULTS[multIdx];
+    // 115 BPM ≈ 1.70 m/s（100% 倍率下）；高倍率局自动除以倍率折算回基准移速，精准匹配鬼魂档案
+    const rawSpeed = (bpm / 115) * 1.7;
+    const baseSpeed = Math.max(0.35, Math.min(3.8, rawSpeed / mult));
+    currentBaseSpeed = Number(baseSpeed.toFixed(2));
 
     let tag = '常规';
-    if (currentSpeed < 1.52) tag = '偏慢';
-    else if (currentSpeed > 2.15) tag = '极快';
-    else if (currentSpeed > 1.82) tag = '偏快';
+    if (currentBaseSpeed < 1.52) tag = '偏慢';
+    else if (currentBaseSpeed > 2.15) tag = '极快';
+    else if (currentBaseSpeed > 1.82) tag = '偏快';
 
-    readoutEl.textContent = `${bpm} BPM · ${currentSpeed.toFixed(2)} m/s (${tag})`;
+    readoutEl.textContent = mult > 1
+      ? `${bpm} BPM → 基准 ${currentBaseSpeed.toFixed(2)} (${tag})`
+      : `${bpm} BPM · ${currentBaseSpeed.toFixed(2)} m/s (${tag})`;
     btnHighlight.disabled = false;
-    onSpeedChange(currentSpeed);
+    onSpeedChange(currentBaseSpeed);
   }
 
   function tap() {
     const now = performance.now();
-    // 超过 2.5 秒未点拍，自动开启新一轮采样
     if (taps.length > 0 && now - taps[taps.length - 1] > 2500) {
       taps = [];
     }
@@ -118,12 +123,21 @@ export function initBpmTapper({ btnTap, btnClear, readoutEl, btnHighlight, onSpe
 
   function clear() {
     taps = [];
-    currentSpeed = null;
+    currentBaseSpeed = null;
     calc();
+  }
+
+  if (btnMult) {
+    btnMult.addEventListener('click', () => {
+      multIdx = (multIdx + 1) % MULTS.length;
+      btnMult.textContent = `${Math.round(MULTS[multIdx] * 100)}%`;
+      btnMult.classList.toggle('active', multIdx > 0);
+      calc();
+    });
   }
 
   btnTap.addEventListener('click', tap);
   btnClear.addEventListener('click', clear);
 
-  return { tap, clear, getSpeed: () => currentSpeed };
+  return { tap, clear, getSpeed: () => currentBaseSpeed };
 }

@@ -1,42 +1,78 @@
-// 《探灵手账 · PhasmaAtlas》交互式思维导图 / 推理树状图布局与渲染引擎
-// 纯原生 SVG 贝塞尔连线 + 精算无重叠子树布局 + 平滑拖拽与滚轮缩放
+// 《探灵手账 · PhasmaAtlas》v2.0 交互式双阶段思维导图 / 推理树状图引擎
+// 核心突破：证据未满时走【证据分叉树】，噩梦/癫狂/0证证据满槽后自动无缝转入【残局行为排查树】！
 
-import { EVIDENCES, EVIDENCE_MAP, GHOSTS, SPEED_BANDS, SANITY_BANDS, DIFFICULTIES } from '../data/ghosts.js';
+import {
+  EVIDENCES,
+  EVIDENCE_MAP,
+  GHOSTS,
+  SPEED_BANDS,
+  SANITY_BANDS,
+  BEHAVIOR_CLUE_MAP
+} from '../data/ghosts.js';
 
-const GAP_X = 64;
+const GAP_X = 62;
 const GAP_Y_LEAF = 12;
-const GAP_Y_BRANCH = 20;
+const GAP_Y_BRANCH = 18;
 
 const NODE_SIZES = {
-  root: { w: 222, h: 98 },
-  spine: { w: 164, h: 56 },
-  branch: { w: 228, h: 56 },
-  ghost: { w: 266, h: 122 },
-  empty: { w: 280, h: 92 },
-  detail: { w: 326, h: 78 }
+  root: { w: 238, h: 112 },
+  spine: { w: 162, h: 56 },
+  clueSpine: { w: 168, h: 54 },
+  branch: { w: 256, h: 58 },
+  ghost: { w: 270, h: 124 },
+  empty: { w: 290, h: 98 },
+  detail: { w: 332, h: 78 }
 };
+
+const BEHAVIOR_GROUPS = [
+  {
+    id: 'speed',
+    label: '移速与脚步测速辨鬼',
+    sub: '用底部 BPM 点拍或观察视野加速/变速规律',
+    tone: 'danger'
+  },
+  {
+    id: 'env',
+    label: '环境与道具实测（盐/闸/灯/火）',
+    sub: '盐堆、电闸开关、三蜡烛与换房测试',
+    tone: 'accent'
+  },
+  {
+    id: 'visual',
+    label: '猎杀视觉、听觉与目标行为',
+    sub: '闪烁频率、变身、拍照隐身、轻脚步、聋盲特征',
+    tone: 'neutral'
+  },
+  {
+    id: 'smudge',
+    label: '圣木封猎与冷却计时测试',
+    sub: '底部开启圣木计时：60s 恶魔 / 90s 常规 / 180s 魂灵',
+    tone: 'safe'
+  }
+];
 
 function estimateDetailHeight(linesCount, charCount) {
   const estLines = Math.max(linesCount, Math.ceil(charCount / 24));
   return Math.max(60, 34 + estLines * 18);
 }
 
-function makeGhostDetailChildren(ghost, state) {
-  const confirmed = state.evidenceStates;
+function makeGhostDetailChildren(ghost, state, deduction) {
   const evText = ghost.evidences.map(id => {
     const name = EVIDENCE_MAP[id].name;
-    if (ghost.forcedEvidence === id) return `${name}（必出）`;
+    if (ghost.forcedEvidence === id) return `${name}（噩梦/癫狂必出）`;
     return name;
   }).join(' · ') + (ghost.fakeEvidence ? ` + ${EVIDENCE_MAP[ghost.fakeEvidence].name}（恒定伪证）` : '');
 
-  const traitsTextLen = ghost.traits.reduce((acc, t) => acc + t.length, 0);
+  const limitedNote = deduction.cap < 3
+    ? `【${deduction.diff.short}破局要点】${ghost.limitedEvTip}`
+    : ghost.quickTest;
 
   return [
     {
       id: `${ghost.id}::ev`,
       type: 'detail',
       kind: 'ev',
-      kicker: '证据档案',
+      kicker: deduction.cap < 3 ? '证据与必出规则' : '证据档案',
       text: evText,
       w: NODE_SIZES.detail.w,
       h: estimateDetailHeight(2, evText.length),
@@ -69,10 +105,10 @@ function makeGhostDetailChildren(ghost, state) {
       id: `${ghost.id}::test`,
       type: 'detail',
       kind: 'test',
-      kicker: '实战快速验证',
-      text: ghost.quickTest,
+      kicker: deduction.cap < 3 ? '限证 / 0证定鬼实测' : '实战快速验证',
+      text: limitedNote,
       w: NODE_SIZES.detail.w,
-      h: estimateDetailHeight(2, ghost.quickTest.length),
+      h: estimateDetailHeight(2, limitedNote.length),
       edgeKind: 'detail',
       children: []
     }
@@ -83,7 +119,7 @@ function makeGhostNode(ghost, state, deduction, edgeKind = 'default', edgeLabel 
   const evalRes = deduction.results.get(ghost.id);
   const nodeId = `ghost::${branchKey}::${ghost.id}`;
   const bloomed = autoBloom || state.expandedGhosts.has(nodeId);
-  const children = bloomed ? makeGhostDetailChildren(ghost, state) : [];
+  const children = bloomed ? makeGhostDetailChildren(ghost, state, deduction) : [];
 
   return {
     id: nodeId,
@@ -106,7 +142,7 @@ function filterBySearch(ghosts, query) {
   if (!q) return ghosts;
   return ghosts.filter(g => {
     const haystack = [
-      g.zh, g.alias, g.en, g.summary, g.quickTest,
+      g.zh, g.alias, g.en, g.summary, g.quickTest, g.limitedEvTip,
       g.huntSanityLabel, g.speedLabel, g.los,
       ...g.traits,
       ...g.evidences.map(id => EVIDENCE_MAP[id].name)
@@ -116,27 +152,33 @@ function filterBySearch(ghosts, query) {
 }
 
 /**
- * 构建当前视图的完整树状数据结构
+ * 构建主推理树（支持证据阶段 → 残局行为排查阶段自动切换）
  */
 export function buildTreeModel(state, deduction) {
-  const diffObj = DIFFICULTIES.find(d => d.id === state.difficulty) || DIFFICULTIES[0];
+  const diff = deduction.diff;
   const hasSearch = Boolean(state.searchQuery && state.searchQuery.trim());
+
+  const stageTag = deduction.stage === 'behavior'
+    ? '残局行为排查'
+    : (deduction.stage === 'locked' ? '唯一锁定' : `${diff.short} · ${diff.badge}`);
 
   const root = {
     id: 'root',
     type: 'root',
-    kicker: `CASE · ${diffObj.short}`,
+    kicker: `CASE · ${diff.label}`,
     title: '当前探灵推理树',
+    diffMeta: `准备 ${diff.setupTime} · 宽限 ${diff.gracePeriod} · 初始理智 ${diff.startSanity}`,
+    stageTag,
     possibleCount: deduction.possibleGhosts.length,
     totalCount: GHOSTS.length,
     confirmedCount: deduction.confirmedIds.length,
+    clueCount: state.activeClues.size,
     excludedCount: deduction.excludedIds.length + state.manualExcluded.size,
     w: NODE_SIZES.root.w,
     h: NODE_SIZES.root.h,
     children: []
   };
 
-  // 搜索模式下：直接列出命中的鬼魂并分组
   const poolBase = state.hideExcluded ? deduction.possibleGhosts : GHOSTS;
   const searchFiltered = filterBySearch(poolBase, state.searchQuery);
 
@@ -147,7 +189,7 @@ export function buildTreeModel(state, deduction) {
         id: 'empty-search',
         type: 'empty',
         title: '未找到匹配灵体',
-        sub: '试试搜索鬼名（如“雾影”、“Deogen”）或关键词（如“踩盐”、“白气”、“6指”）',
+        sub: '试试搜索鬼名（如“雾影”、“Deogen”、“加鲁”）或机制词（如“踩盐”、“白气”、“6指”、“必出”）',
         edgeKind: 'faded',
         w: NODE_SIZES.empty.w,
         h: NODE_SIZES.empty.h,
@@ -156,14 +198,15 @@ export function buildTreeModel(state, deduction) {
       return root;
     }
     const autoBloom = searchFiltered.length === 1;
-    root.children = searchFiltered.map(g => makeGhostNode(g, state, deduction, 'active', '', autoBloom));
+    root.children = searchFiltered.map(g => makeGhostNode(g, state, deduction, 'active', '', autoBloom, 'search'));
     return root;
   }
 
-  // ========= 视图 1：智能证据推理树 =========
+  // ========= 视图 1：智能推理树（证据阶段 -> 行为排查阶段无缝衔接） =========
   if (state.viewMode === 'evidence') {
-    // 1. 先串起已确认的主干证据链
     let attachTarget = root;
+
+    // 1. 先串起已确认的主干证据链
     for (const evId of deduction.confirmedIds) {
       const ev = EVIDENCE_MAP[evId];
       const spineNode = {
@@ -180,15 +223,33 @@ export function buildTreeModel(state, deduction) {
       attachTarget = spineNode;
     }
 
+    // 2. 再串起已确认的实战行为线索主干（让推理过程像真正破案路线图一样一目了然！）
+    for (const clueId of state.activeClues) {
+      const clue = BEHAVIOR_CLUE_MAP[clueId];
+      if (!clue) continue;
+      const clueNode = {
+        id: `cluespine::${clueId}`,
+        type: 'clueSpine',
+        clueId,
+        clue,
+        edgeKind: 'active',
+        w: NODE_SIZES.clueSpine.w,
+        h: NODE_SIZES.clueSpine.h,
+        children: []
+      };
+      attachTarget.children.push(clueNode);
+      attachTarget = clueNode;
+    }
+
     const candidates = deduction.possibleGhosts;
 
-    // 2. 零存活：矛盾提示
+    // 3. 零存活：矛盾提示
     if (candidates.length === 0) {
       attachTarget.children.push({
         id: 'empty-contradiction',
         type: 'empty',
-        title: '无匹配灵体',
-        sub: '当前证据组合与所选难度冲突，请检查是否误排除、漏切难度，或存在拟魂伪灵球。',
+        title: '当前线索相互矛盾',
+        sub: `在【${diff.short}（${diff.badge}）】下没有符合全部已选证据与行为的灵体。请检查是否误点排除、选错难度，或漏看了拟魂伪灵球。`,
         edgeKind: 'mimic',
         w: NODE_SIZES.empty.w,
         h: NODE_SIZES.empty.h,
@@ -197,26 +258,28 @@ export function buildTreeModel(state, deduction) {
       return root;
     }
 
-    // 3. 唯一锁定：直接挂胜利灵体并自动展开 4 条手账子分支！
+    // 4. 唯一锁定：挂胜利灵体并自动绽放 4 条手账子分支！
     if (candidates.length === 1) {
       const winner = candidates[0];
       attachTarget.children.push(
-        makeGhostNode(winner, state, deduction, 'spine', '已锁定', true)
+        makeGhostNode(winner, state, deduction, 'spine', '已锁定', true, 'winner')
       );
       return root;
     }
 
-    // 4. 0 证据模式：按移速特征直接分叉（因为没有标准证据可查）
-    if (state.difficulty === 0 && deduction.confirmedIds.length === 0) {
-      buildBandBranches(attachTarget, candidates, state, deduction, 'speed');
+    // 5. 【阶段二：残局行为排查树】
+    // 触发条件：噩梦满 2 证 / 癫狂满 1 证 / 0 证据模式 -> 不能再靠标准证据定鬼，自动转为实战行为分叉！
+    if (deduction.stage === 'behavior') {
+      buildBehavioralEndgameBranches(attachTarget, candidates, state, deduction);
       return root;
     }
 
-    // 5. 计算剩余有区分度的未选证据分支
+    // 6. 【阶段一：证据分叉推理树】（证据槽尚未满）
     const unpickedEvs = EVIDENCES.filter(e => (state.evidenceStates[e.id] || 0) === 0);
     const activeBranches = [];
 
     for (const ev of unpickedEvs) {
+      if (deduction.evidenceStats[ev.id].impossible) continue;
       const matched = candidates.filter(g => {
         const vis = g.id === 'mimic' ? [...g.evidences, 'orbs'] : g.evidences;
         return vis.includes(ev.id);
@@ -226,32 +289,21 @@ export function buildTreeModel(state, deduction) {
       }
     }
 
-    // 如果所有剩余候选都无法再被任何单一证据区分（如噩梦满2证据或癫狂满1证据），直接挂候选灵体！
-    const realSlotsFull = deduction.confirmedIds.length >= state.difficulty && state.difficulty > 0;
-    const onlyMimicCanAddMore = realSlotsFull && !candidates.some(g => g.id === 'mimic');
-
-    if (activeBranches.length === 0 || onlyMimicCanAddMore) {
-      attachTarget.children = candidates.map(g =>
-        makeGhostNode(g, state, deduction, 'active', '', candidates.length <= 2)
-      );
+    if (activeBranches.length === 0) {
+      buildBehavioralEndgameBranches(attachTarget, candidates, state, deduction);
       return root;
     }
 
-    // 按区分度排序：已选证据 >= 1 时按命中数降序，0 证据时保持标准 7 证据顺序
     if (deduction.confirmedIds.length > 0) {
       activeBranches.sort((a, b) => b.matched.length - a.matched.length);
     }
 
-    // 智能自动展开策略：
-    // - 剩余候选 <= 6 只（如已查出 2 项证据）或手动点了“展开全树”：全部自动展开，树形大小刚刚好 100% 清晰可见
-    // - 剩余候选 7~14 只（如已查出 1 项证据）：自动展开最推荐的那条分支，其余分支带鬼名预览折叠，避免 30 张卡片堆成超高长条
-    // - 0 项证据：7 条证据分支带预览折叠，点任意分支立即确认，点 + 立即展开
     const expandAllSmart = candidates.length <= 6 || state.expandAll;
     const autoOpenRecOnly = !expandAllSmart && deduction.confirmedIds.length > 0;
 
     for (const { ev, matched } of activeBranches) {
       const branchId = `evbranch::${ev.id}`;
-      const isRec = deduction.recommendedNext?.id === ev.id;
+      const isRec = deduction.recommendedEvidence?.id === ev.id;
       const defaultOpen = expandAllSmart || (autoOpenRecOnly && isRec);
       const isExpanded = state.branchOverrides.has(branchId)
         ? state.branchOverrides.get(branchId)
@@ -273,8 +325,8 @@ export function buildTreeModel(state, deduction) {
         isRecommended: isRec,
         expanded: isExpanded,
         edgeKind: isRec ? 'active' : 'default',
-        w: NODE_SIZES.branch.w + 34,
-        h: !isExpanded ? 70 : NODE_SIZES.branch.h,
+        w: NODE_SIZES.branch.w + 10,
+        h: !isExpanded ? 72 : NODE_SIZES.branch.h,
         children: []
       };
 
@@ -299,14 +351,14 @@ export function buildTreeModel(state, deduction) {
     return root;
   }
 
-  // ========= 视图 2：移速分类树（30鬼无重复全景） =========
+  // ========= 视图 2：移速分类树 =========
   if (state.viewMode === 'speed') {
     root.title = '按猎杀移速分类';
     buildBandBranches(root, poolBase, state, deduction, 'speed');
     return root;
   }
 
-  // ========= 视图 3：猎杀理智线树（30鬼无重复全景） =========
+  // ========= 视图 3：猎杀理智线树 =========
   if (state.viewMode === 'sanity') {
     root.title = '按猎杀理智线分类';
     buildBandBranches(root, poolBase, state, deduction, 'sanity');
@@ -336,12 +388,86 @@ export function buildTreeModel(state, deduction) {
       w: NODE_SIZES.branch.w,
       h: NODE_SIZES.branch.h,
       children: isExpanded
-        ? grp.list.map(g => makeGhostNode(g, state, deduction, 'default', '', false))
+        ? grp.list.map(g => makeGhostNode(g, state, deduction, 'default', '', false, grp.id))
         : []
     };
     root.children.push(branchNode);
   }
   return root;
+}
+
+/**
+ * 残局行为排查分支（专为噩梦满2证 / 癫狂满1证 / 0证据模式打造）
+ */
+function buildBehavioralEndgameBranches(attachTarget, candidates, state, deduction) {
+  const expandSmart = candidates.length <= 8 || state.expandAll;
+  const mimicObj = candidates.find(g => g.id === 'mimic');
+
+  // 1. 若拟魂存活且尚未确认/排除灵球：置顶一条醒目的“首要防坑：查伪灵球”分支！
+  if (mimicObj && deduction.canCheckMimicOrb) {
+    const branchId = 'beh::mimic_orb';
+    const isExpanded = state.branchOverrides.has(branchId) ? state.branchOverrides.get(branchId) : true;
+    const mimicBranch = {
+      id: branchId,
+      type: 'branch',
+      branchKind: 'evidence',
+      evidenceId: 'orbs',
+      icon: EVIDENCE_MAP.orbs.icon,
+      title: '首要防坑：查有无伪灵球？',
+      sub: '左键确认有灵球 · 右键排除拟魂',
+      preview: !isExpanded ? '拟魂（恒定多出 1 项伪灵球）' : '',
+      count: '拟魂',
+      tone: 'danger',
+      isRecommended: true,
+      expanded: isExpanded,
+      edgeKind: 'mimic',
+      w: NODE_SIZES.branch.w + 26,
+      h: !isExpanded ? 72 : NODE_SIZES.branch.h,
+      children: isExpanded
+        ? [makeGhostNode(mimicObj, state, deduction, 'mimic', '伪灵球', false, branchId)]
+        : []
+    };
+    attachTarget.children.push(mimicBranch);
+  }
+
+  // 2. 其余非拟魂（或已确认灵球后的拟魂）按“最佳行为测试维度”分组分叉
+  const restGhosts = (mimicObj && deduction.canCheckMimicOrb)
+    ? candidates.filter(g => g.id !== 'mimic')
+    : candidates;
+
+  for (const grp of BEHAVIOR_GROUPS) {
+    const list = restGhosts.filter(g => {
+      if (g.id === 'mimic') return grp.id === 'env'; // 灵球已确认且与其他鬼并存时归入环境/模仿提醒
+      return g.behaviorCategory === grp.id;
+    });
+    if (list.length === 0) continue;
+
+    const branchId = `beh::${grp.id}`;
+    const isExpanded = state.branchOverrides.has(branchId)
+      ? state.branchOverrides.get(branchId)
+      : expandSmart;
+    const previewNames = list.slice(0, 7).map(g => g.zh).join(' · ') + (list.length > 7 ? ' …' : '');
+
+    const branchNode = {
+      id: branchId,
+      type: 'branch',
+      branchKind: 'group',
+      title: grp.label,
+      sub: grp.sub,
+      preview: !isExpanded ? previewNames : '',
+      count: list.length,
+      tone: grp.tone,
+      expanded: isExpanded,
+      edgeKind: 'active',
+      w: NODE_SIZES.branch.w + 26,
+      h: !isExpanded ? 72 : NODE_SIZES.branch.h,
+      children: isExpanded
+        ? list.map(g => makeGhostNode(g, state, deduction, g.id === 'mimic' ? 'mimic' : 'default', g.id === 'mimic' ? '模仿可能' : '', false, branchId))
+        : []
+    };
+
+    attachTarget.children.push(branchNode);
+  }
 }
 
 function buildBandBranches(parentNode, ghostList, state, deduction, mode) {
@@ -365,10 +491,10 @@ function buildBandBranches(parentNode, ghostList, state, deduction, mode) {
       tone: band.tone,
       expanded: isExpanded,
       edgeKind: aliveCnt > 0 ? 'default' : 'faded',
-      w: NODE_SIZES.branch.w + 14,
+      w: NODE_SIZES.branch.w + 16,
       h: NODE_SIZES.branch.h,
       children: isExpanded
-        ? list.map(g => makeGhostNode(g, state, deduction, 'default', '', false))
+        ? list.map(g => makeGhostNode(g, state, deduction, 'default', '', false, branchId))
         : []
     };
     parentNode.children.push(branchNode);
@@ -426,7 +552,7 @@ export function computeLayout(root) {
   }
 
   measure(root);
-  place(root, 36, 36);
+  place(root, 32, 32);
 
   let maxX = 0;
   let maxY = 0;
@@ -438,7 +564,7 @@ export function computeLayout(root) {
   return {
     nodes: allNodes,
     edges: allEdges,
-    bounds: { width: maxX + 56, height: maxY + 56 }
+    bounds: { width: maxX + 52, height: maxY + 52 }
   };
 }
 
@@ -453,7 +579,7 @@ export function renderTreeToDom(layout, state, deduction, containers, handlers) 
   svgEl.setAttribute('height', bounds.height);
   svgEl.setAttribute('viewBox', `0 0 ${bounds.width} ${bounds.height}`);
 
-  // 1. 绘制平滑手绘感 SVG 三次贝塞尔曲线与节点铆点
+  // 1. SVG 三次贝塞尔曲线 + 铆点 + 边标签底牌
   const svgParts = [];
   for (const edge of edges) {
     const x1 = edge.from.x + edge.from.w;
@@ -478,8 +604,9 @@ export function renderTreeToDom(layout, state, deduction, containers, handlers) 
   }
   svgEl.innerHTML = svgParts.join('');
 
-  // 2. 渲染 DOM 节点卡片
+  // 2. DOM 节点卡片
   const frag = document.createDocumentFragment();
+  const isLimitedDiff = deduction.cap < 3;
 
   for (const node of nodes) {
     const el = document.createElement('div');
@@ -494,9 +621,11 @@ export function renderTreeToDom(layout, state, deduction, containers, handlers) 
       el.innerHTML = `
         <div class="root-kicker">${escapeHtml(node.kicker)}</div>
         <div class="root-title">${escapeHtml(node.title)}</div>
+        <div class="root-diff-line">${escapeHtml(node.diffMeta)}</div>
         <div class="root-meta">
           <span class="root-pill ${lockedCls}">候选 ${node.possibleCount}/${node.totalCount}</span>
-          <span class="root-pill">已确认 ${node.confirmedCount}</span>
+          ${node.confirmedCount > 0 ? `<span class="root-pill sage">证据 ${node.confirmedCount}</span>` : ''}
+          ${node.clueCount > 0 ? `<span class="root-pill brass">行为 ${node.clueCount}</span>` : ''}
           ${node.excludedCount > 0 ? `<span class="root-pill crimson">已排 ${node.excludedCount}</span>` : ''}
         </div>
       `;
@@ -513,6 +642,17 @@ export function renderTreeToDom(layout, state, deduction, containers, handlers) 
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         handlers.onUnconfirmEvidence(node.evidenceId);
+      });
+    } else if (node.type === 'clueSpine') {
+      el.className = 't-node t-node-clue-spine';
+      el.title = `${node.clue.hint}\n\n左键点击取消此行为线索`;
+      el.innerHTML = `
+        <div class="clue-spine-kicker">${escapeHtml(node.clue.groupLabel)} · 行为线索</div>
+        <div class="spine-title">${escapeHtml(node.clue.label)}</div>
+      `;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        handlers.onToggleClue(node.clueId);
       });
     } else if (node.type === 'branch') {
       el.className = `t-node t-node-branch tone-${node.tone || 'neutral'} ${node.isRecommended ? 'is-recommended' : ''}`;
@@ -574,12 +714,13 @@ export function renderTreeToDom(layout, state, deduction, containers, handlers) 
 
       const isEarlyHunt = g.sanityBand === 'early';
       const manualStruck = state.manualExcluded.has(g.id);
-
-      const compactSanity = g.huntSanityLabel
-        .replace(/（.*?）/g, '')
-        .split('/')[0]
-        .trim();
+      const compactSanity = g.huntSanityLabel.replace(/（.*?）/g, '').split('/')[0].trim();
       const compactSpeed = g.speedLabel.replace(/（.*?）/g, '').trim();
+
+      // 限证/残局模式下，卡片摘要自动优先展示“怎么用行为定鬼”，而不是泛泛介绍！
+      const cardTip = !node.evalRes.possible
+        ? `已排除：${node.evalRes.reason}`
+        : (isLimitedDiff ? g.limitedEvTip : g.summary);
 
       el.innerHTML = `
         <div class="ghost-top">
@@ -590,6 +731,7 @@ export function renderTreeToDom(layout, state, deduction, containers, handlers) 
           <div class="ghost-actions">
             ${g.isNew ? '<span class="mini-stamp new">新鬼</span>' : ''}
             ${g.id === 'mimic' ? '<span class="mini-stamp mimic">伪证</span>' : ''}
+            ${(isLimitedDiff && g.forcedEvidence) ? `<span class="mini-stamp forced">必出</span>` : ''}
             <button class="ghost-mini-btn btn-dossier" title="在右侧展开完整卷宗">卷宗</button>
             <button class="ghost-mini-btn strike btn-strike" title="${manualStruck ? '恢复候选' : '手动排除此鬼（右键也可）'}">${manualStruck ? '复' : '×'}</button>
           </div>
@@ -600,7 +742,7 @@ export function renderTreeToDom(layout, state, deduction, containers, handlers) 
           <span>·</span>
           <span>${escapeHtml(compactSpeed)}</span>
         </div>
-        <div class="ghost-summary">${escapeHtml(g.summary)}</div>
+        <div class="ghost-summary">${escapeHtml(cardTip)}</div>
       `;
 
       el.addEventListener('click', (e) => {
@@ -638,7 +780,7 @@ export function renderTreeToDom(layout, state, deduction, containers, handlers) 
       el.className = 't-node t-node-root';
       el.style.borderLeftColor = 'var(--crimson)';
       el.innerHTML = `
-        <div class="root-kicker" style="color:var(--crimson)">NOTICE</div>
+        <div class="root-kicker" style="color:var(--crimson)">CONFLICT · 线索冲突</div>
         <div class="root-title">${escapeHtml(node.title)}</div>
         <div class="detail-text" style="color:var(--ink-secondary)">${escapeHtml(node.sub)}</div>
       `;

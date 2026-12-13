@@ -143,9 +143,11 @@ html, body {
 /* 整体四段式骨架 */
 .app-shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 40px auto 1fr auto;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   border: 1px solid var(--border-main);
 }
 
@@ -367,15 +369,21 @@ html, body {
   border-color: var(--crimson);
 }
 
-/* ================= 2. 顶部七项证据印章条 ================= */
+/* ================= 2. 证据印章 + 实战行为排查双层条 ================= */
+.filter-stack {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-main);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
 .evidence-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 6px 12px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-main);
   flex-wrap: nowrap;
 }
 
@@ -503,6 +511,201 @@ html, body {
   background: var(--brass);
   color: #16120e;
   border-radius: 2px;
+}
+
+.ev-stamp.is-mimic-orb-only {
+  border-color: var(--crimson-border);
+  border-style: dashed;
+}
+.ev-stamp.is-mimic-orb-only::after {
+  content: "伪";
+  position: absolute;
+  top: -6px;
+  right: -5px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 3px;
+  background: var(--crimson);
+  color: #fff;
+  border-radius: 2px;
+}
+
+/* 实战行为排查条（噩梦/癫狂/0证核心） */
+.behavior-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 8px;
+}
+.mini-count {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--brass);
+  color: #16120e;
+  font-weight: 700;
+}
+.mini-count[hidden] {
+  display: none;
+}
+
+.behavior-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 6px;
+  border-top: 1px dashed var(--border-subtle);
+  background: var(--bg-inset);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.behavior-bar[hidden] {
+  display: none;
+}
+
+.behavior-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-main);
+  border-radius: 3px;
+  background: var(--bg-surface);
+  flex-shrink: 0;
+}
+.beh-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.beh-tab:hover {
+  color: var(--ink-primary);
+}
+.beh-tab.active {
+  background: var(--brass-soft);
+  border-color: var(--brass-border);
+  color: var(--brass);
+  font-weight: 600;
+}
+
+.behavior-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 1px;
+}
+.behavior-chips::-webkit-scrollbar {
+  height: 3px;
+}
+
+.beh-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 7px;
+  border: 1px solid var(--border-main);
+  border-radius: 3px;
+  background: var(--bg-card);
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.12s;
+}
+.beh-chip:hover {
+  border-color: var(--brass-border);
+  color: var(--ink-primary);
+  background: var(--bg-card-hover);
+}
+.beh-chip.active {
+  border-color: var(--brass);
+  background: var(--brass-soft);
+  color: var(--brass);
+  font-weight: 600;
+}
+.beh-chip.active.kind-exclude {
+  border-color: var(--crimson-border);
+  background: var(--crimson-soft);
+  color: var(--crimson);
+}
+.beh-chip.dimmed {
+  opacity: 0.36;
+}
+.beh-delta {
+  font-family: "Consolas", monospace;
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+.beh-chip.active .beh-delta {
+  color: inherit;
+}
+
+.beh-empty-hint {
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.beh-clear-btn {
+  appearance: none;
+  border: 1px solid var(--crimson-border);
+  background: var(--crimson-soft);
+  color: var(--crimson);
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 11px;
+  height: 23px;
+  padding: 0 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.beh-clear-btn[hidden] {
+  display: none;
+}
+
+.root-diff-line {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  margin-bottom: 7px;
+  line-height: 1.35;
+}
+.root-pill.brass {
+  border-color: var(--brass-border);
+  color: var(--brass);
+  background: var(--brass-soft);
+}
+
+.t-node-clue-spine {
+  padding: 8px 11px;
+  border-color: var(--brass-border);
+  border-left: 3px solid var(--brass);
+  background: var(--bg-elevated);
+  cursor: pointer;
+}
+.t-node-clue-spine:hover {
+  background: var(--bg-card-hover);
+}
+.clue-spine-kicker {
+  font-size: 10px;
+  color: var(--brass);
+  margin-bottom: 2px;
 }
 
 .evidence-meta {

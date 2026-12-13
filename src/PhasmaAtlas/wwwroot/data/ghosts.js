@@ -1,5 +1,5 @@
-// 《探灵手账 · PhasmaAtlas》全部 30 种鬼魂完整核对数据库（适配 v0.21.0.1）
-// 7 项标准证据 ID：emf | ultraviolet | writing | freezing | dots | orbs | box
+// 《探灵手账 · PhasmaAtlas》v2.0 数据库（适配 v0.21.0.1 全部 30 种灵体）
+// 含：6 大官方难度参数预设、7 项标准证据、20 项 0 证据/噩梦/癫狂实战行为排查线索与完整鬼魂矩阵
 
 export const EVIDENCES = [
   {
@@ -23,7 +23,7 @@ export const EVIDENCES = [
     name: '鬼魂笔迹',
     short: '笔迹',
     en: 'Ghost Writing',
-    hint: '鬼在放置的通灵书上写字画画；若鬼直接合书扔走则可排除',
+    hint: '鬼在放置的通灵书上写字画画；若鬼直接合书扔走则本局不出笔迹（噩梦/癫狂注意可能是隐藏项）',
     icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M8.5 8h7M8.5 11.5h5.5M14.5 14.5l2-2"/></svg>`
   },
   {
@@ -39,7 +39,7 @@ export const EVIDENCES = [
     name: '点阵投影',
     short: '点阵',
     en: 'D.O.T.S. Projector',
-    hint: '点阵绿光中闪过鬼影轮廓（注意御灵只能隔着摄像机看）',
+    hint: '点阵绿光中闪过鬼影轮廓（注意御灵只能隔着摄像机在房内无人时看见）',
     icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="1.2" fill="currentColor"/><circle cx="12" cy="6" r="1.2" fill="currentColor"/><circle cx="18" cy="6" r="1.2" fill="currentColor"/><circle cx="6" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="2.1"/><circle cx="18" cy="12" r="1.2" fill="currentColor"/><circle cx="6" cy="18" r="1.2" fill="currentColor"/><circle cx="12" cy="18" r="1.2" fill="currentColor"/><circle cx="18" cy="18" r="1.2" fill="currentColor"/></svg>`
   },
   {
@@ -47,7 +47,7 @@ export const EVIDENCES = [
     name: '灵球',
     short: '灵球',
     en: 'Ghost Orbs',
-    hint: '夜视摄像机下可见飘浮光点（注意拟魂恒定带伪灵球！）',
+    hint: '夜视摄像机下可见飘浮光点（注意：拟魂即使在 0 证据局也恒定出伪灵球！）',
     icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5"/><circle cx="10" cy="10" r="1.8" fill="currentColor" stroke="none"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2"/></svg>`
   },
   {
@@ -61,6 +61,350 @@ export const EVIDENCES = [
 ];
 
 export const EVIDENCE_MAP = Object.fromEntries(EVIDENCES.map(e => [e.id, e]));
+
+// 官方真实难度预设（完整还原准备时间、宽限期、初始理智、车内面板与证据上限）
+export const DIFFICULTIES = [
+  {
+    id: 'amateur',
+    evidenceCap: 3,
+    label: '业余 · Amateur',
+    short: '业余',
+    badge: '3 证',
+    setupTime: '5 分钟',
+    gracePeriod: '5 秒',
+    startSanity: '100%',
+    monitors: '面板正常',
+    breakerStart: '电闸开启',
+    roomChange: '不换房',
+    desc: '3 项完整证据｜准备时间 5 分钟｜猎杀宽限 5 秒｜电闸默认开启｜鬼不换房'
+  },
+  {
+    id: 'intermediate',
+    evidenceCap: 3,
+    label: '中级 · Intermediate',
+    short: '中级',
+    badge: '3 证',
+    setupTime: '2 分钟',
+    gracePeriod: '4 秒',
+    startSanity: '100%',
+    monitors: '面板正常',
+    breakerStart: '电闸关闭',
+    roomChange: '低概率换房',
+    desc: '3 项完整证据｜准备时间 2 分钟｜猎杀宽限 4 秒｜电闸默认关闭'
+  },
+  {
+    id: 'professional',
+    evidenceCap: 3,
+    label: '专业 · Professional',
+    short: '专业',
+    badge: '3 证',
+    setupTime: '0 秒',
+    gracePeriod: '3 秒',
+    startSanity: '100%',
+    monitors: '面板正常',
+    breakerStart: '电闸关闭',
+    roomChange: '高概率换房',
+    desc: '3 项完整证据｜无准备时间｜猎杀宽限 3 秒｜长猎杀｜鬼常换房'
+  },
+  {
+    id: 'nightmare',
+    evidenceCap: 2,
+    label: '噩梦 · Nightmare',
+    short: '噩梦',
+    badge: '2 证',
+    setupTime: '0 秒',
+    gracePeriod: '2 秒',
+    startSanity: '100%',
+    monitors: '理智/活跃板损坏',
+    breakerStart: '电闸关闭',
+    roomChange: '高概率换房',
+    desc: '仅给 2 项证据（隐藏 1 项）｜理智/活跃板损坏｜杀人延长猎杀｜必出证据生效，满 2 证后自动切行为推理树'
+  },
+  {
+    id: 'insanity',
+    evidenceCap: 1,
+    label: '癫狂 · Insanity',
+    short: '癫狂',
+    badge: '1 证',
+    setupTime: '0 秒',
+    gracePeriod: '2 秒',
+    startSanity: '75%',
+    monitors: '理智/活跃板损坏',
+    breakerStart: '电闸关闭',
+    roomChange: '高概率换房',
+    desc: '仅给 1 项证据（隐藏 2 项）｜开局 75% 理智｜理智/活跃板损坏｜必出证据生效，强烈依赖行为与移速排查'
+  },
+  {
+    id: 'zero',
+    evidenceCap: 0,
+    label: '0 证据 · 盲猜/天启',
+    short: '0 证',
+    badge: '0 证',
+    setupTime: '0 秒',
+    gracePeriod: '自定义',
+    startSanity: '自定义',
+    monitors: '按自定义',
+    breakerStart: '电闸关闭',
+    roomChange: '按自定义',
+    desc: '0 项标准证据（仅拟魂保留恒定伪灵球）｜完全依靠移速、理智线、道具环境与猎杀特征定鬼'
+  }
+];
+
+export const DIFFICULTY_MAP = Object.fromEntries(DIFFICULTIES.map(d => [d.id, d]));
+
+// 实战行为排查线索（专门攻克噩梦 2 证 / 癫狂 1 证 / 0 证据盲猜！）
+// kind: 'exclude' 表示触发该现象时直接排除 targets 中的鬼；'keep' 表示触发该现象时仅保留 targets 中的鬼（已自动包含拟魂模仿兜底）
+export const BEHAVIOR_CLUES = [
+  // ---- 组 1：环境与道具测试 ----
+  {
+    id: 'salt_stepped',
+    group: 'env',
+    groupLabel: '环境与道具',
+    label: '踩了盐',
+    short: '踩了盐',
+    kind: 'exclude',
+    targets: ['wraith'],
+    reason: '魅影绝不踩盐',
+    hint: '鬼踩进了盐堆（留凹痕/脚印）→ 直接排除【魅影】（注：普通/虚弱态加鲁仍会踩盐）'
+  },
+  {
+    id: 'salt_skipped',
+    group: 'env',
+    groupLabel: '环境与道具',
+    label: '穿盐不踩',
+    short: '穿盐不踩',
+    kind: 'keep',
+    targets: ['wraith', 'gallu', 'mimic'],
+    reason: '仅魅影或狂暴态加鲁会穿盐不踩',
+    hint: '确认鬼从盐堆上走过却完全没踩盐 → 仅剩【魅影 / 狂暴态加鲁 / 拟魂】'
+  },
+  {
+    id: 'breaker_off',
+    group: 'env',
+    groupLabel: '环境与道具',
+    label: '鬼关电闸',
+    short: '鬼关电闸',
+    kind: 'exclude',
+    targets: ['jinn'],
+    reason: '巨灵绝不主动关电闸',
+    hint: '非开灯过载情况下，鬼主动拉掉了电闸 → 直接排除【巨灵】'
+  },
+  {
+    id: 'breaker_on',
+    group: 'env',
+    groupLabel: '环境与道具',
+    label: '鬼开电闸',
+    short: '鬼开电闸',
+    kind: 'exclude',
+    targets: ['hantu'],
+    reason: '寒魔绝不主动开电闸',
+    hint: '鬼主动推上了电闸 → 直接排除【寒魔】'
+  },
+  {
+    id: 'light_on',
+    group: 'env',
+    groupLabel: '环境与道具',
+    label: '鬼主动开灯',
+    short: '鬼开灯',
+    kind: 'exclude',
+    targets: ['mare'],
+    reason: '梦魇绝不主动开灯',
+    hint: '鬼自己按开了房间电灯 → 直接排除【梦魇】'
+  },
+  {
+    id: 'light_instant_off',
+    group: 'env',
+    groupLabel: '环境与道具',
+    label: '开灯被秒关',
+    short: '秒关灯',
+    kind: 'keep',
+    targets: ['mare', 'mimic'],
+    reason: '仅梦魇拥有开灯1秒内秒关技能',
+    hint: '刚把开关按开不到 1 秒立刻被“啪”关掉 → 锁定【梦魇 / 拟魂】'
+  },
+  {
+    id: 'room_changed',
+    group: 'env',
+    groupLabel: '环境与道具',
+    label: '换了鬼房',
+    short: '换鬼房',
+    kind: 'exclude',
+    targets: ['goryo'],
+    reason: '御灵从不主动更换鬼房',
+    hint: '非猴爪许愿情况下，鬼的低温/灵球主房间发生迁移 → 直接排除【御灵】'
+  },
+  {
+    id: 'airball_event',
+    group: 'env',
+    groupLabel: '环境与道具',
+    label: '白雾球哈气',
+    short: '白雾哈气',
+    kind: 'exclude',
+    targets: ['oni'],
+    reason: '赤鬼绝不会出白雾哈气事件',
+    hint: '遇到一团白雾飘过来撞脸“哈”一声 → 直接排除【赤鬼】'
+  },
+  {
+    id: 'same_room_hunt',
+    group: 'env',
+    groupLabel: '环境与道具',
+    label: '同房起猎/互动',
+    short: '同房起猎',
+    kind: 'exclude',
+    targets: ['shade'],
+    reason: '暗影在玩家同房时绝不猎杀或做EMF3互动',
+    hint: '你和鬼待在同一个房间里，它依然起猎或猛扔东西/写书 → 直接排除【暗影】'
+  },
+  {
+    id: 'candle_3_hunt',
+    group: 'env',
+    groupLabel: '环境与道具',
+    label: '灭3火源强猎',
+    short: '灭3火猎',
+    kind: 'keep',
+    targets: ['onryo', 'mimic'],
+    reason: '仅怨灵吹灭第3支火源会无视理智强猎',
+    hint: '吹灭第 3 支蜡烛/打火机后 6 秒内无视理智直接起猎或烧十字架 → 锁定【怨灵 / 拟魂】'
+  },
+
+  // ---- 组 2：理智线与圣木节奏 ----
+  {
+    id: 'early_hunt_60',
+    group: 'hunt',
+    groupLabel: '猎杀与圣木',
+    label: '≥60% 提前猎杀',
+    short: '≥60%早猎',
+    kind: 'keep',
+    targets: ['demon', 'yokai', 'thaye', 'raiju', 'dayan', 'obambo', 'kormos', 'gallu', 'mare', 'onryo', 'banshee', 'mimic'],
+    reason: '常规 50% 理智鬼无法在 ≥60% 团队平均理智下起猎',
+    hint: '团队平均理智 ≥ 60% 时发生了非诅咒道具猎杀 → 淘汰常规 50%/40%/35% 灵体'
+  },
+  {
+    id: 'smudge_under_90',
+    group: 'hunt',
+    groupLabel: '猎杀与圣木',
+    label: '圣木 <90s 复猎',
+    short: '<90s复猎',
+    kind: 'keep',
+    targets: ['demon', 'mimic'],
+    reason: '普通鬼圣木封猎 90s，仅恶魔 60s 即可复猎',
+    hint: '熏完圣木 60~89 秒之间立刻发动下一次猎杀 → 锁定【恶魔 / 拟魂】'
+  },
+  {
+    id: 'speed_slow',
+    group: 'hunt',
+    groupLabel: '猎杀与圣木',
+    label: '脚步偏慢 (<1.55)',
+    short: '偏慢脚步',
+    kind: 'keep',
+    targets: ['revenant', 'hantu', 'thetwins', 'moroi', 'deogen', 'thaye', 'gallu', 'dayan', 'obambo', 'aswang', 'deildegast', 'mimic'],
+    reason: '标准 1.7 m/s 灵体不会出现明显慢脚步',
+    hint: '猎杀脚步明显慢于正常 1.7 m/s（100% 标准移速设置下）'
+  },
+  {
+    id: 'speed_fast',
+    group: 'hunt',
+    groupLabel: '猎杀与圣木',
+    label: '脚步偏快 (>1.85)',
+    short: '偏快脚步',
+    kind: 'keep',
+    targets: ['jinn', 'revenant', 'hantu', 'thetwins', 'raiju', 'moroi', 'deogen', 'thaye', 'gallu', 'dayan', 'obambo', 'kormos', 'aswang', 'deildegast', 'mimic'],
+    reason: '无加速特技的标准 1.7 m/s 灵体起步不会明显超速',
+    hint: '无长视野追逐下脚步明显快于正常 1.7 m/s（或极快爆发）'
+  },
+  {
+    id: 'no_los_speedup',
+    group: 'hunt',
+    groupLabel: '猎杀与圣木',
+    label: '直视无视野加速',
+    short: '无视野加速',
+    kind: 'keep',
+    targets: ['hantu', 'revenant', 'deogen', 'thaye', 'deildegast', 'kormos', 'mimic'],
+    reason: '仅少数灵体没有常规视野渐进加速',
+    hint: '长直线遛鬼保持视线数秒，移速却完全没有逐步攀升'
+  },
+
+  // ---- 组 3：猎杀视觉与绝活现象 ----
+  {
+    id: 'blink_visible',
+    group: 'tell',
+    groupLabel: '视觉与绝活',
+    label: '闪烁几乎常亮',
+    short: '常亮闪烁',
+    kind: 'keep',
+    targets: ['oni', 'mimic'],
+    reason: '赤鬼猎杀模型可见时间极长',
+    hint: '猎杀时鬼的身体几乎一直显形，隐身帧极短 → 锁定【赤鬼 / 拟魂】'
+  },
+  {
+    id: 'blink_invisible',
+    group: 'tell',
+    groupLabel: '视觉与绝活',
+    label: '长隐身 / 拍照消失',
+    short: '长隐身/拍照消',
+    kind: 'keep',
+    targets: ['phantom', 'mimic'],
+    reason: '幻影猎杀隐身极长，拍照瞬间消失且无鬼影',
+    hint: '猎杀单次隐身超过 1 秒，或拍鬼事件照瞬间消失且成片无鬼无雪花 → 锁定【幻影 / 拟魂】'
+  },
+  {
+    id: 'hunt_shapeshift',
+    group: 'tell',
+    groupLabel: '视觉与绝活',
+    label: '猎杀变身 / 6指印',
+    short: '变身/6指',
+    kind: 'keep',
+    targets: ['obake', 'mimic'],
+    reason: '幻妖猎杀闪烁必有短暂变身，或留6指手印',
+    hint: '猎杀中看到模型瞬间闪变其他鬼样，或紫光照到 6 指手印 → 锁定【幻妖 / 拟魂】'
+  },
+  {
+    id: 'freezing_breath',
+    group: 'tell',
+    groupLabel: '视觉与绝活',
+    label: '猎杀嘴吐白气',
+    short: '嘴吐白气',
+    kind: 'keep',
+    targets: ['hantu', 'mimic'],
+    reason: '仅寒魔在关闸猎杀时嘴里喷出白气',
+    hint: '电闸关闭状态下，看到猎杀中的鬼口鼻不断喷出白气 → 锁定【寒魔 / 拟魂】'
+  },
+  {
+    id: 'quiet_footsteps',
+    group: 'tell',
+    groupLabel: '视觉与绝活',
+    label: '轻脚步 (12m听见)',
+    short: '轻脚步12m',
+    kind: 'keep',
+    targets: ['myling', 'mimic'],
+    reason: '仅鬼婴猎杀脚步声缩减至 12 米（与手电闪烁同步）',
+    hint: '手电已经开始狂闪了，才刚刚听见鬼的脚步声 → 锁定【鬼婴 / 拟魂】'
+  },
+  {
+    id: 'multi_throw',
+    group: 'tell',
+    groupLabel: '视觉与绝活',
+    label: '多物齐飞 / 狂甩物',
+    short: '抛物爆炸',
+    kind: 'keep',
+    targets: ['poltergeist', 'mimic'],
+    reason: '仅骚灵能一次炸飞多件杂物或猎杀每0.5秒必甩物',
+    hint: '堆在地上的多件物品瞬间一起炸飞，或猎杀经过时连续猛甩物品 → 锁定【骚灵 / 拟魂】'
+  },
+  {
+    id: 'deo_slow_close',
+    group: 'tell',
+    groupLabel: '视觉与绝活',
+    label: '贴脸突降龟速',
+    short: '贴脸龟速',
+    kind: 'keep',
+    targets: ['deogen', 'mimic'],
+    reason: '仅雾影远距3.0直奔藏点、贴近2.5m突降0.4龟速',
+    hint: '全图直冲过来但贴到脸前瞬间慢到散步都能遛 → 锁定【雾影 / 拟魂】'
+  }
+];
+
+export const BEHAVIOR_CLUE_MAP = Object.fromEntries(BEHAVIOR_CLUES.map(c => [c.id, c]));
 
 export const SPEED_BANDS = {
   fast: { id: 'fast', label: '极快 / 爆发加速型', sub: '常达 2.2~3.0 m/s 或极快视野提速', tone: 'danger' },
@@ -93,6 +437,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'smudge',
+    limitedEvTip: '无加速无早猎；低理智熏圣木计时，若撑过 90 秒直到 180 秒才起猎即锁定。',
     summary: '无花哨特技，但熏圣木后 180 秒内无法再次猎杀。',
     traits: [
       '没有任何主动加速或提前猎杀能力，面板完全标准。',
@@ -117,6 +463,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'env',
+    limitedEvTip: '撒盐即可一锤定音：踩盐立刻排除魅影，穿盐不踩必是魅影（或狂暴加鲁）。',
     summary: '绝对不踩盐；偶尔直接瞬移到随机玩家身旁。',
     traits: [
       '永远不会踩进盐堆，也不会留下盐脚印。',
@@ -141,6 +489,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'visual',
+    limitedEvTip: '拍照直接隐身且照片无鬼无雪花；或看猎杀时超长隐身闪烁（1~2 秒看不到）。',
     summary: '拍照瞬间隐身且成片无鬼影；猎杀闪烁隐身极长。',
     traits: [
       '鬼事件或现身时拍下“鬼魂照片”，它会瞬间消失且照片里没有鬼影、没有干扰雪花。',
@@ -166,6 +516,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'env',
+    limitedEvTip: '堆 6 件杂物做“骚灵堆”，一次炸飞或猎杀经过每 0.5 秒必猛扔东西即锁定。',
     summary: '能把一堆杂物同时炸飞；猎杀每 0.5 秒必用力扔东西。',
     traits: [
       '专属“抛物爆炸”技能：一次同时甩飞周围多件物品，每件让附近玩家掉 2% 理智。',
@@ -190,6 +542,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'visual',
+    limitedEvTip: '多人局最易测：猎杀时直接贴脸无视非目标队友；或用收音麦蹲 33% 概率专属尖啸。',
     summary: '只认准一名目标玩家猎杀，收音麦有专属尖啸。',
     traits: [
       '开局锁定一位目标：只看目标单人的理智线（50%）决定猎杀，猎杀时只要目标在屋内就完全无视其他队友！',
@@ -215,6 +569,8 @@ export const GHOSTS = [
     speedMax: 2.5,
     speedBand: 'fast',
     los: '开电闸+直视且距>3m瞬间 2.5 m/s',
+    behaviorCategory: 'speed',
+    limitedEvTip: '绝不主动关电闸；开闸后拉远直线看它是否瞬间 2.5 暴冲、贴近 3m 又突然慢下来。',
     summary: '绝不主动拉闸；开闸时远距离看到你会直接 2.5 m/s 冲刺。',
     traits: [
       '永远不会主动关闭电闸（只有开太多灯超载跳闸才会关）。',
@@ -240,6 +596,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'env',
+    limitedEvTip: '绝不主动开灯；反复测开灯看是否 1 秒内秒关；关灯 60% 开猎、开灯压回 40%。',
     summary: '极度讨厌开灯：绝不开灯，甚至可能在你刚按开关时秒关灯。',
     traits: [
       '所在房间关灯时 60% 理智就能猎杀；开灯时则压低至 40%。',
@@ -265,6 +623,8 @@ export const GHOSTS = [
     speedMax: 3.0,
     speedBand: 'fast',
     los: '无常规加速，发现目标即刻 3.0 m/s',
+    behaviorCategory: 'speed',
+    limitedEvTip: '0 证据最好认的鬼之一：躲好听 1.0 龟速脚步，闪一下手电瞬间 3.0 狂飙。',
     summary: '没发现人时慢如蜗牛（1.0），一旦看到或听见你瞬间 3.0 狂飙！',
     traits: [
       '猎杀未察觉任何玩家时极慢（1.0 m/s），脚步声非常稀松沉重。',
@@ -290,6 +650,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'env',
+    limitedEvTip: '人在鬼房里死活不猎不扔物（连吹蜡烛/写书都停），一出房门立刻烧十字架起猎！',
     summary: '极度害羞：35% 才猎杀，且你和它在同一房间时它几乎不敢动手。',
     traits: [
       '只要有玩家与暗影处于同一个房间内，它就无法发动猎杀，也不会做任何能产生 EMF 3 的抛物/互动。',
@@ -315,6 +677,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'smudge',
+    limitedEvTip: '高理智强猎、猎杀冷却仅 20 秒、圣木只封 60 秒；3 级十字架 7.5 米外就能烧到！',
     summary: '随时可能发技能强猎；圣木只封 60 秒；怕十字架（范围 +50%）。',
     traits: [
       '常规猎杀线高达 70%，且拥有专属技能可在 100% 满理智时直接强行开猎。',
@@ -340,6 +704,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'env',
+    limitedEvTip: '非事件把敞开的门（尤其屋子大门）一次完全关严且掉 15% 理智；熏圣木 90 秒锁房。',
     summary: '能一巴掌把敞开的门（甚至大门）彻底关严并猛扣 15% 理智。',
     traits: [
       '专属技能：将附近一扇门完全关死并让 7.5 米内玩家瞬间掉 15% 理智（关门动作略早于关门声，有时像双响）。',
@@ -365,6 +731,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'visual',
+    limitedEvTip: '出白雾球哈气立刻排除赤鬼；猎杀闪烁极其清晰几乎常亮；撞鬼事件扣双倍 20% 理智。',
     summary: '绝不吐白雾鬼事件；猎杀闪烁极其清晰几乎常亮；撞事件扣 20% 理智。',
     traits: [
       '绝对不会触发“白雾球冲脸哈气”鬼事件（看到白雾鬼事件立刻排除赤鬼！）。',
@@ -390,6 +758,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'visual',
+    limitedEvTip: '猎杀时隔 5 米无视线喊话或狂闪手电：听不见完全不过来找你就是妖怪！',
     summary: '在旁边说话 80% 理智就开猎；但猎杀时又聋又瞎，2.5 米外感应不到声音电筒。',
     traits: [
       '玩家在妖怪附近开麦说话会惹怒它，使其猎杀理智线临时拔高至 80%。',
@@ -414,6 +784,8 @@ export const GHOSTS = [
     speedMax: 2.7,
     speedBand: 'variable',
     los: '无视野加速！纯看房间温度变速',
+    behaviorCategory: 'speed',
+    limitedEvTip: '噩梦/癫狂必出【刺骨寒温】；关电闸猎杀嘴里吐白气；绝不开电闸；无视野加速。',
     summary: '必出寒温；越冷跑越快（最高 2.7），关电闸猎杀时嘴里会冒白气。',
     traits: [
       '噩梦/癫狂局必出【刺骨寒温】；绝不主动开电闸，反而有更高概率拉掉电闸。',
@@ -439,6 +811,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'env',
+    limitedEvTip: '噩梦/癫狂必出【点阵投影】（仅镜头可见）；只要换了鬼房立刻排除御灵！',
     summary: '必出点阵，但只能通过摄像机在鬼房无人时看到；极度恋家从不换房。',
     traits: [
       '噩梦/癫狂局必出【点阵投影】，但肉眼永远看不见它的点阵，必须架摄像机在车里或门外隔屏看（且房内不能有人）。',
@@ -463,6 +837,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'visual',
+    limitedEvTip: '地上扔开着的手电：手电狂闪了才刚听到脚步（12m vs 普通 20m）即锁定鬼婴！',
     summary: '猎杀脚步声极轻（12 米内才听见），经常手电都闪了才听到脚步。',
     traits: [
       '普通鬼猎杀脚步声在 20 米外就能听见，鬼婴缩小到仅 12 米（手电/电子设备在 10 米受干扰）。',
@@ -487,6 +863,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'env',
+    limitedEvTip: '十字架上点蜡烛做“三蜡烛测试”：灭第 3 支火源后 6 秒内必烧十字架或起猎！',
     summary: '怕火又恨火：蜡烛能当十字架挡猎，但每吹灭第 3 支火源就会无视理智开猎！',
     traits: [
       '周围 4 米内有燃烧的火源（蜡烛/打火机/篝火）时无法发动猎杀，且会优先吹灭火源而不是烧十字架。',
@@ -512,6 +890,8 @@ export const GHOSTS = [
     speedMax: 1.87,
     speedBand: 'variable',
     los: '标准视野加速',
+    behaviorCategory: 'speed',
+    limitedEvTip: '连续两波猎杀听 BPM 测速：一波略慢（1.53）一波略快（1.87），且可从远离十字架的远处起猎！',
     summary: '真身稍慢（1.53）分身稍快（1.87）；车上活跃度板常出现折线斜率突变。',
     traits: [
       '虽然本体只有一只鬼，但能同时在鬼房与远处（最长 16 米）发动“双互动”。',
@@ -537,6 +917,8 @@ export const GHOSTS = [
     speedMax: 2.5,
     speedBand: 'fast',
     los: '靠近开启的电子设备即刻 2.5 m/s',
+    behaviorCategory: 'speed',
+    limitedEvTip: '地上丢开着的手电听脚步：经过设备瞬间飙到 2.5、离开降回 1.7；15m 外即闪手电。',
     summary: '靠近开启的电子设备就飙 2.5 m/s 且 65% 理智起猎；15 米外就干扰电筒。',
     traits: [
       '附近有开启的电子装备（手电、点阵、EMF、摄像机等，小图 6m / 中图 8m / 大图 10m）时，猎杀理智线提至 65%。',
@@ -562,6 +944,8 @@ export const GHOSTS = [
     speedMax: 1.7,
     speedBand: 'normal',
     los: '标准视野加速',
+    behaviorCategory: 'visual',
+    limitedEvTip: '噩梦/癫狂必出【紫外线】（6 指手印）；0 证据局盯紧猎杀闪烁，每次猎杀必有短暂变身！',
     summary: '必出紫外线且有 6 指手印；每次猎杀至少有一次瞬间变身成其他鬼模型！',
     traits: [
       '噩梦/癫狂局必出【紫外线】，但互动时有 25% 概率不留指纹，且能使用技能把现有指纹残留时间减半。',
@@ -587,13 +971,15 @@ export const GHOSTS = [
     speedMax: 3.0,
     speedBand: 'variable',
     los: '完全复制当前模仿对象',
-    summary: '全游戏唯一“四证据”鬼：永远伴随伪灵球，且每隔半分钟~2 分钟换着模仿其他鬼！',
+    behaviorCategory: 'mimic',
+    limitedEvTip: '噩梦/癫狂/0 证据头号防坑目标：只要鬼房出现【灵球】，务必检查是否多出 1 项证据！',
+    summary: '全游戏唯一“多一证”鬼：永远伴随伪灵球，且每隔半分钟~2 分钟换着模仿其他鬼！',
     traits: [
       '核心陷阱：真实证据是【通灵盒 + 紫外线 + 刺骨寒温】，但它的被动能力会在鬼房恒定生成【伪灵球】——哪怕 0 证据局也有灵球！',
       '每隔 30 秒 ~ 2 分钟随机切换模仿另一只鬼的行为、理智线、移速和特技（包括恶魔早猎、雾影喘气、幻妖 6 指等）。',
-      '如果在 2 证据噩梦局看到了 3 个证据（含灵球），或者 0 证据局见到了灵球，100% 就是拟魂！'
+      '在噩梦（2证）若见到 3 证含灵球、在癫狂（1证）见到 2 证含灵球、在 0 证据局见到灵球 → 100% 拟魂！'
     ],
-    quickTest: '只要见到【灵球】，立刻顺手查通灵盒/紫外线/寒温，一旦凑出“灵球 + 任意两项拟魂证据”就直接锁定拟魂！'
+    quickTest: '只要见到【灵球】，立刻顺手查通灵盒/紫外线/寒温；0 证据局见到灵球更是直接 100% 锁定拟魂！'
   },
   {
     id: 'moroi',
@@ -612,6 +998,8 @@ export const GHOSTS = [
     speedMax: 2.25,
     speedBand: 'variable',
     los: '强力视野加速（0理智满加速高达 3.71 m/s！）',
+    behaviorCategory: 'speed',
+    limitedEvTip: '噩梦/癫狂必出【通灵盒】；0 理智暴快、吃理智药后立刻降速；圣木致盲长达 7.5 秒！',
     summary: '必出通灵盒；理智越低跑越快；通灵盒/收音麦会给你下持续掉理智的诅咒。',
     traits: [
       '噩梦/癫狂局必出【通灵盒】。通过通灵盒或收音麦回应玩家时会下“诅咒”：进屋理智掉落翻倍，开灯拿蜡烛也止不住（吃理智药可解）。',
@@ -637,6 +1025,8 @@ export const GHOSTS = [
     speedMax: 3.0,
     speedBand: 'slow',
     los: '无视野加速，贴身龟速 0.4 m/s',
+    behaviorCategory: 'speed',
+    limitedEvTip: '噩梦/癫狂必出【通灵盒】；40% 才猎；全图直奔玩家但贴近 2.5m 突降 0.4 龟速！',
     summary: '必出通灵盒；全图透视躲柜必死，但贴近 2.5 米内慢到散步都能遛死它！',
     traits: [
       '噩梦/癫狂局必出【通灵盒】；站在鬼 1 米内问通灵盒有 33% 概率发出专属沉重喘息声。',
@@ -662,6 +1052,8 @@ export const GHOSTS = [
     speedMax: 2.75,
     speedBand: 'variable',
     los: '无视野加速！会随陪伴时间逐渐变老变慢',
+    behaviorCategory: 'speed',
+    limitedEvTip: '前期极快（2.75）且无视野加速；在鬼房陪它几分钟后再测明显变慢，问通灵板年龄会变大。',
     summary: '开局超猛（75% 猎杀 / 2.75 移速），陪它待久了会一路衰老成 1.0 慢鬼。',
     traits: [
       '每 1~2 分钟检测一次：只要有玩家在鬼房附近就会老化 1 阶（共 10 阶）。',
@@ -670,7 +1062,7 @@ export const GHOSTS = [
     ],
     quickTest: '前期猎杀超快、中后期在鬼房陪它几分钟后再猎杀明显变慢；有通灵板直接隔 2 分钟连问两次年龄！'
   },
-  // ====== 新增 6 种鬼魂（v0.21.0.1 实测枚举已核对） ======
+  // ====== 新增 6 种鬼魂（v0.21.0.1 实测核对） ======
   {
     id: 'gallu',
     zh: '加鲁',
@@ -688,6 +1080,8 @@ export const GHOSTS = [
     speedMax: 1.96,
     speedBand: 'variable',
     los: '标准视野加速（随状态三档变速）',
+    behaviorCategory: 'speed',
+    limitedEvTip: '接触盐/十字架/圣木后激怒狂暴（1.96 且不再踩盐）；狂暴猎完一次立刻变虚弱慢鬼（1.36）！',
     summary: '越防越怒：碰盐/十字架/圣木会狂暴提速且不再踩盐，狂暴猎杀完进入虚弱慢速。',
     traits: [
       '拥有【普通 → 狂暴 → 虚弱】三态循环：普通 50%（1.7 m/s）、狂暴 60%（1.96 m/s）、虚弱 40%（1.36 m/s）。',
@@ -713,6 +1107,8 @@ export const GHOSTS = [
     speedMax: 2.25,
     speedBand: 'variable',
     los: '10米内玩家移动则加速，站立不动则降速',
+    behaviorCategory: 'speed',
+    limitedEvTip: '性别恒女；猎杀时躲 10 米内交替“站定不动 vs 挪动脚步”，听脚步声是否实时快慢切换！',
     summary: '性别恒为女性；10 米内你一动它就又凶又快，你一停步它立刻慢下来。',
     traits: [
       '半径 10 米内最近玩家在【移动】时：猎杀线抬升至 65% 且移速加快。',
@@ -738,6 +1134,8 @@ export const GHOSTS = [
     speedMax: 1.96,
     speedBand: 'variable',
     los: '标准视野加速（约每 2 分钟切换状态，猎杀中也可切！）',
+    behaviorCategory: 'speed',
+    limitedEvTip: '每约 2 分钟在 1.45 与 1.96 间定时切态：单次猎杀中途无诱因突然换档变速基本锁定！',
     summary: '自带双面定时器：每约 2 分钟在平静（10%/1.45）与狂躁（65%/1.96）间切换。',
     traits: [
       '开局处于平静态，推开屋子大门约 1 分钟后首次翻转，此后每隔约 2 分钟在【平静】与【狂躁】间定时切换。',
@@ -763,6 +1161,8 @@ export const GHOSTS = [
     speedMax: 2.2,
     speedBand: 'normal',
     los: '视觉失明！仅5米内无遮挡移动触发提速',
+    behaviorCategory: 'visual',
+    limitedEvTip: '视觉盲鬼！鬼房内奔跑会触发 70% 早猎；猎杀时松手完全站定不动它就追踪不到你。',
     summary: '视觉盲鬼但听觉极强：远距离听脚步追人，原地站死不动它就“看不见”你。',
     traits: [
       '视觉失明，猎杀时不靠常规视线锁定，而是从极远距离监听玩家脚步声进行追踪。',
@@ -788,6 +1188,8 @@ export const GHOSTS = [
     speedMax: 2.55,
     speedBand: 'fast',
     los: '极快视野加速（约 17.3 秒达满速，普通鬼 26 秒）',
+    behaviorCategory: 'speed',
+    limitedEvTip: '起步略慢（1.53）但对视几秒加速极猛；在官方躲藏点抓到人会提前停猎，下波直冲该藏点！',
     summary: '起步略慢但盯着追人加速极猛；在官方躲藏点抓到人会记仇，下波直接冲去该点！',
     traits: [
       '基础移速略低于常规（1.53 m/s），但只要建立视线，其加速度倍率显著高于普通鬼，极快飙到满速。',
@@ -813,6 +1215,8 @@ export const GHOSTS = [
     speedMax: 3.0,
     speedBand: 'slow',
     los: '无视野加速！非猎杀互动地图物品可减速',
+    behaviorCategory: 'speed',
+    limitedEvTip: '第一波没动杂物时 3.0 狂飙；随后乱搬 15+ 件杂物，下一波猎杀瞬间变龟速即可 100% 锁定！',
     summary: '开猎默认 3.0 狂飙，但玩家（含鬼魂队友）每搬/碰一件不同物品就能给它降速 0.1！',
     traits: [
       '猎杀默认起步高达 3.0 m/s（堪比亡魂），但完全没有视野加速。',
@@ -821,11 +1225,4 @@ export const GHOSTS = [
     ],
     quickTest: '没动杂物时猎杀快如亡魂（3.0），随后全队（尤其死后队友）疯狂乱丢/碰 15+ 件房间杂物，下一波猎杀瞬间变龟速！'
   }
-];
-
-export const DIFFICULTIES = [
-  { id: 3, label: '3 证据 · 标准', short: '3 证据', desc: '业余 / 中级 / 专业（显示全部 3 项证据）' },
-  { id: 2, label: '2 证据 · 噩梦', short: '2 证据', desc: '隐藏 1 项证据（自动启用必出证据 & 拟魂伪灵球规则）' },
-  { id: 1, label: '1 证据 · 癫狂', short: '1 证据', desc: '隐藏 2 项证据（自动启用必出证据 & 拟魂伪灵球规则）' },
-  { id: 0, label: '0 证据 · 盲猜', short: '0 证据', desc: '无标准证据（仅拟魂保留伪灵球，靠移速/理智/行为排查）' }
 ];
