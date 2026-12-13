@@ -1761,7 +1761,9 @@ html, body {
 
 /* 中等与紧凑浮窗自适应 */
 @media (max-width: 1180px) {
-  .dock-hint {
+  .dock-hint,
+  .brand-sub,
+  .brand-divider {
     display: none;
   }
 }
@@ -1771,8 +1773,8 @@ html, body {
   .evidence-strip {
     flex-wrap: wrap;
   }
-  .brand-sub,
-  .brand-divider,
+  .brand-stamp,
+  .opacity-control,
   .smudge-track {
     display: none;
   }

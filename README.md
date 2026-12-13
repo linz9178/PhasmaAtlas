@@ -30,11 +30,11 @@
 
 ## 快速使用
 
-直接双击仓库根目录的 `启动探灵手账.cmd`，或手动编译运行：
+- **开箱即用（推荐）**：直接下载 GitHub Releases 中的单个 `PhasmaAtlas.exe`（已内置全部前端界面与 .NET 运行库，免安装、零外部文件，双击即用）。
+- **本地源码一键打包单文件 EXE**：
 
 ```powershell
-dotnet build PhasmaAtlas.slnx -c Release
-.\src\PhasmaAtlas\bin\Release\net10.0-windows\PhasmaAtlas.exe
+dotnet publish src\PhasmaAtlas\PhasmaAtlas.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist
 ```
 
 建议游戏内设置为**无边框窗口**模式，游戏中按 **`F2` 或 `Insert`** 随时呼出/隐藏悬浮手账。

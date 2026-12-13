@@ -1,7 +1,7 @@
 @echo off
 setlocal
-set "EXE=%~dp0src\PhasmaAtlas\bin\Release\net10.0-windows\PhasmaAtlas.exe"
+set "EXE=%~dp0dist\PhasmaAtlas.exe"
 if not exist "%EXE%" (
-    dotnet build "%~dp0PhasmaAtlas.slnx" -c Release
+    dotnet publish "%~dp0src\PhasmaAtlas\PhasmaAtlas.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o "%~dp0dist"
 )
 start "" "%EXE%"

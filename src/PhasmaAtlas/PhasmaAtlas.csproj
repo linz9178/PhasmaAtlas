@@ -8,19 +8,33 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>PhasmaAtlas</AssemblyName>
     <RootNamespace>PhasmaAtlas</RootNamespace>
-    <Version>1.0.0</Version>
-    <Product>PhasmaAtlas - 探灵档案树状图手册</Product>
-    <Description>《恐鬼症》零入侵桌面悬浮手账与证据推理树状图工具</Description>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <Product>探灵手账 · PhasmaAtlas</Product>
+    <Description>《恐鬼症》零入侵桌面悬浮手账与双阶段证据推理树状图工具</Description>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3124.44" />
   </ItemGroup>
 
+  <!-- 将所有前端资源直接内嵌进程序集，打包单文件 EXE 时无需任何外部 wwwroot 目录 -->
   <ItemGroup>
-    <Content Include="wwwroot\**\*">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+    <EmbeddedResource Include="wwwroot\**\*">
+      <LogicalName>wwwroot/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
   </ItemGroup>
 
 </Project>

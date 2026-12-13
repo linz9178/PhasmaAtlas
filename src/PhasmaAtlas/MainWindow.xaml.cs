@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
@@ -19,13 +20,29 @@ public partial class MainWindow : Window
     private Rect _savedNormalRect = Rect.Empty;
     private string _currentHotkeyMode = "both"; // "both" | "f2" | "insert" | "altg" | "off"
     private double _currentOpacity = 0.96;
+    private readonly Dictionary<string, string> _embeddedMap = new(StringComparer.OrdinalIgnoreCase);
 
     public MainWindow()
     {
         InitializeComponent();
+        BuildEmbeddedAssetIndex();
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
         Closed += OnClosed;
+    }
+
+    private void BuildEmbeddedAssetIndex()
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        foreach (var rawName in asm.GetManifestResourceNames())
+        {
+            var normalized = rawName.Replace('\\', '/');
+            if (normalized.StartsWith("wwwroot/", StringComparison.OrdinalIgnoreCase))
+            {
+                var rel = normalized["wwwroot/".Length..];
+                _embeddedMap[rel] = rawName;
+            }
+        }
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -85,11 +102,9 @@ public partial class MainWindow : Window
             core.Settings.AreDevToolsEnabled = false;
 #endif
 
-            var wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
-            core.SetVirtualHostNameToFolderMapping(
-                "phasma.atlas",
-                wwwroot,
-                CoreWebView2HostResourceAccessKind.Allow);
+            // 注册内嵌资源拦截器：直接从 EXE 内存流返回 HTML/CSS/JS，实现零外部文件的纯单文件运行
+            core.AddWebResourceRequestedFilter("https://phasma.atlas/*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += OnWebResourceRequested;
 
             core.WebMessageReceived += OnWebMessageReceived;
             core.NavigationCompleted += (_, _) => PushHostState();
@@ -103,6 +118,59 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
+    }
+
+    private void OnWebResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        try
+        {
+            var uri = new Uri(e.Request.Uri);
+            var relPath = uri.AbsolutePath.TrimStart('/');
+            if (string.IsNullOrEmpty(relPath)) relPath = "index.html";
+            relPath = relPath.Replace('\\', '/');
+
+            var asm = Assembly.GetExecutingAssembly();
+            if (!_embeddedMap.TryGetValue(relPath, out var rawResName))
+            {
+                e.Response = WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                    Stream.Null, 404, "Not Found", "Content-Type: text/plain; charset=utf-8");
+                return;
+            }
+
+            using var resStream = asm.GetManifestResourceStream(rawResName);
+            if (resStream == null)
+            {
+                e.Response = WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                    Stream.Null, 404, "Not Found", "Content-Type: text/plain; charset=utf-8");
+                return;
+            }
+
+            var ms = new MemoryStream();
+            resStream.CopyTo(ms);
+            ms.Position = 0;
+            e.Response = WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                ms, 200, "OK", $"Content-Type: {GetMimeType(relPath)}\r\nCache-Control: no-cache");
+        }
+        catch
+        {
+            // Fallback to default handling
+        }
+    }
+
+    private static string GetMimeType(string path)
+    {
+        return Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".html" => "text/html; charset=utf-8",
+            ".css" => "text/css; charset=utf-8",
+            ".js" => "application/javascript; charset=utf-8",
+            ".json" => "application/json; charset=utf-8",
+            ".svg" => "image/svg+xml",
+            ".png" => "image/png",
+            ".ico" => "image/x-icon",
+            ".woff2" => "font/woff2",
+            _ => "application/octet-stream"
+        };
     }
 
     private void OnClosed(object? sender, EventArgs e)
